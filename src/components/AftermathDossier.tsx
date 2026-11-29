@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import type { Locale, RoundAftermath } from '@/db/types';
 import type { UiStrings } from '@/lib/i18n';
 import { getMascotQuip, type MascotQuip } from '@/lib/quips';
@@ -172,7 +173,9 @@ export function AftermathDossier({
       } ${
         weighingDone && submission.tier === 'BURNED'
           ? 'ring-2 ring-[#fb4d58]/70'
-          : ''
+          : weighingDone && submission.tier === 'GHOST'
+            ? 'cel-seraph-aura ring-2 ring-[#fcd34d]/75'
+            : ''
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#433470]/60 pb-4">
@@ -188,15 +191,18 @@ export function AftermathDossier({
         {/* Mobile/Tablet Compact Verdict Stamp (flanking mascots handle desktop xl+) */}
         <div className="flex flex-col items-end gap-1.5">
           {weighingDone ? (
-            <div
-              className={`animate-stamp-in font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] xl:hidden ${style.border} ${style.bg} ${style.text}`}
+            <motion.div
+              initial={{ scale: 1.32, rotate: -6, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+              className={`font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] xl:hidden ${style.border} ${style.bg} ${style.text}`}
             >
               <TierIcon tier={submission.tier} size={60} />
               <span>{copy.tierNames[submission.tier]}</span>
               {submission.overdriveUsed ? (
                 <TacticWingsX2Icon size={44} armed />
               ) : null}
-            </div>
+            </motion.div>
           ) : (
             <div className="font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 border-[#433470] bg-[#1b1433] px-3.5 py-2 text-xs font-extrabold tracking-[0.14em] text-[#fcd34d] uppercase shadow-[0_3px_0_#140c24]">
               <span className="animate-pulse">
@@ -366,13 +372,21 @@ export function AftermathDossier({
       {/* High Court Appeal Verdict Banner */}
       {appealVerdict ? (
         <div
-          className={`animate-panel-enter mt-4 rounded-xl border-2 p-3.5 shadow-[0_3px_0_#140c24] ${
+          className={`animate-panel-enter relative mt-4 overflow-hidden rounded-xl border-2 p-3.5 shadow-[0_3px_0_#140c24] ${
             appealVerdict.granted
               ? 'border-[#fcd34d] bg-[#2a210d]/90 text-[#fef3c7]'
               : 'border-[#e13b45] bg-[#330d14]/90 text-[#fecdd3]'
           }`}
         >
-          <div className="flex items-center gap-3">
+          <video
+            src="/video/sud.mp4"
+            autoPlay
+            muted
+            playsInline
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
+          />
+          <div className="relative z-10 flex items-center gap-3">
             <HighJudgeMascotSvg
               active={appealVerdict.granted}
               className="h-16 w-16 shrink-0"
@@ -408,8 +422,19 @@ export function AftermathDossier({
       submission.tier === 'BURNED' &&
       submission.canonicalAnswerId === null &&
       submission.rawInput !== '[BLITZ_TIMEOUT]' ? (
-        <div className="animate-panel-enter mt-4 rounded-xl border-2 border-[#67e8f9]/70 bg-[#102636]/90 p-3.5 shadow-[0_3px_0_#140c24]">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="animate-panel-enter relative mt-4 overflow-hidden rounded-xl border-2 border-[#67e8f9]/70 bg-[#102636]/90 p-3.5 shadow-[0_3px_0_#140c24]">
+          {appealLoading ? (
+            <video
+              src="/video/sud.mp4"
+              autoPlay
+              loop
+              muted
+              playsInline
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
+            />
+          ) : null}
+          <div className="relative z-10 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               <HighJudgeMascotSvg
                 active={appealLoading}
@@ -503,8 +528,11 @@ export function AftermathDossier({
       ) : null}
 
       {/* Advance CTA */}
-      <button
+      <motion.button
         type="button"
+        whileHover={{ y: -1 }}
+        whileTap={{ y: 2 }}
+        transition={{ type: 'spring', stiffness: 500, damping: 28 }}
         onClick={(e) => {
           e.stopPropagation();
           if (!weighingDone) {
@@ -513,7 +541,7 @@ export function AftermathDossier({
             onContinue();
           }
         }}
-        className="pg-trigger tap-target font-mono-tech mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-[#f5c451] px-5 py-3.5 text-sm font-extrabold tracking-[0.12em] text-[#09090d] uppercase transition-colors hover:bg-[#f7d06d]"
+        className="pg-trigger tap-target font-mono-tech mt-5 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#f5c451] px-5 py-3.5 text-sm font-extrabold tracking-[0.12em] text-[#09090d] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#f7d06d]"
       >
         <span>
           {!weighingDone
@@ -525,7 +553,7 @@ export function AftermathDossier({
               : copy.nextCheckpoint}
         </span>
         <ActionNextIcon size={56} />
-      </button>
+      </motion.button>
     </section>
   );
 }

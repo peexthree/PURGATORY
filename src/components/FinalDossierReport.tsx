@@ -274,13 +274,30 @@ export function FinalDossierReport({
         ? '/art/verdict-seal-purgatory.png'
         : '/art/verdict-seal-heaven.png';
 
+  const verdictVideoSrc =
+    session.threatLevel >= 60 ? '/video/hell.mp4' : '/video/up.mp4';
+
   return (
     <section
       aria-label={copy.missionDebrief}
       className="animate-panel-enter space-y-4"
     >
       {/* Main Verdict Card */}
-      <div className="cel-card rounded-2xl p-5 sm:p-6">
+      <div className="cel-card relative overflow-hidden rounded-2xl p-5 sm:p-6">
+        <video
+          src={verdictVideoSrc}
+          autoPlay
+          loop
+          muted
+          playsInline
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#140c24]/65 via-[#1b1433]/60 to-[#140c24]/85"
+        />
+        <div className="relative z-10">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#433470]/60 pb-4">
           <div className="flex items-start gap-3.5">
             {/* Custom Verdict Seal Artwork */}
@@ -665,6 +682,7 @@ export function FinalDossierReport({
               <span>{copy.practiceCasesBtn}</span>
             </button>
           </div>
+        </div>
         </div>
       </div>
 
