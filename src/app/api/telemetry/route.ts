@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getGameRepository } from '@/db';
 import type { FunnelEventName, Locale } from '@/db/types';
-import { checkRateLimitDistributed } from '@/lib/rate-limit';
+import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit';
 
 const ALLOWED_EVENTS = new Set<FunnelEventName>([
   'share_copied',
@@ -10,7 +10,7 @@ const ALLOWED_EVENTS = new Set<FunnelEventName>([
 ]);
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const ip = getClientIp(req);
   const rl = await checkRateLimitDistributed(`telemetry:${ip}`, 40, 60_000);
   if (!rl.allowed) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });

@@ -1,5 +1,4 @@
 import { Pool } from 'pg';
-import { counterCache } from './counter-cache';
 import { BASE_RELEASE_DATE_UTC, SEED_DAILY_CASES, addUtcDays } from './seed-data';
 import type {
   CanonicalAnswer,
@@ -481,7 +480,7 @@ export class PostgresGameRepository implements GameRepository {
     return res.rows.map((r) => this.mapSubmission(r));
   }
 
-  async markInterceptUsed(sessionId: number, roundIndex: number): Promise<PlayerSession> {
+  async markInterceptUsed(sessionId: number, roundIndex: number): Promise<PlayerSession | null> {
     await this.ensureInitialized();
     const res = await this.pool.query(
       `UPDATE player_sessions
@@ -490,10 +489,7 @@ export class PostgresGameRepository implements GameRepository {
        RETURNING *`,
       [roundIndex, sessionId],
     );
-    if (res.rows[0]) return this.mapSession(res.rows[0]);
-    const current = await this.getSessionById(sessionId);
-    if (!current) throw new Error(`Session ${sessionId} not found`);
-    return current;
+    return res.rows[0] ? this.mapSession(res.rows[0]) : null;
   }
 
   async getFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number> {
@@ -663,12 +659,6 @@ export class PostgresGameRepository implements GameRepository {
     } finally {
       client.release();
     }
-
-    await counterCache.incrementQuestionAttempt(
-      params.questionId,
-      params.locale,
-      params.canonicalAnswerId,
-    );
 
     return {
       session: this.mapSession(sessionRow),

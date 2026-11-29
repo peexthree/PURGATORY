@@ -122,7 +122,7 @@ export interface GameRepository {
   ): Promise<PlayerSession>;
   getSessionById(sessionId: number): Promise<PlayerSession | null>;
   getSessionSubmissions(sessionId: number): Promise<RoundSubmission[]>;
-  markInterceptUsed(sessionId: number, roundIndex: number): Promise<PlayerSession>;
+  markInterceptUsed(sessionId: number, roundIndex: number): Promise<PlayerSession | null>;
   getFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number>;
   incrementFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number>;
   recordUnmatchedInput(
@@ -273,19 +273,3 @@ export interface GlobalDailyStats {
 }
 
 export type FunnelEventName = 'share_copied' | 'duel_copied' | 'duel_opened';
-
-/**
- * Redis-ready hot counter interface so high-concurrency bursts at 00:00 UTC
- * can increment counters in Redis and flush periodically to PostgreSQL.
- */
-export interface CounterCacheAdapter {
-  incrementQuestionAttempt(
-    questionId: number,
-    locale: Locale,
-    answerId: number | null,
-  ): Promise<void>;
-  getWarmCounts(
-    questionId: number,
-    locale: Locale,
-  ): Promise<{ totalAttempts: number; answerCounts: Map<number, number> } | null>;
-}

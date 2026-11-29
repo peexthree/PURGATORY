@@ -529,6 +529,10 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
       }),
     );
     assert.equal(okTelemetry.status, 200);
+
+    // 8. Atomic markInterceptUsed returns null on concurrent/repeat consumption
+    const secondIntercept = await sharedRepo.markInterceptUsed(dailyJson.session.id, 3);
+    assert.equal(secondIntercept, null);
   } finally {
     sharedRepo.close();
     if (prevEnv === undefined) delete process.env.SQLITE_DB_PATH;

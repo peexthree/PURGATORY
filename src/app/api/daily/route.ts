@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getGameRepository } from '@/db';
-import type { Locale, RoundAftermath } from '@/db/types';
+import type { CanonicalAnswer, Locale, RoundAftermath } from '@/db/types';
 import {
+  BAYESIAN_ALPHA,
   buildCrowdBreakdown,
   buildInterceptHint,
   getAgentRank,
@@ -59,21 +60,27 @@ export async function GET(request: NextRequest) {
       repo.getOrCreateSession(anonId, activeSet.id, locale),
     ]);
 
-    const submissions = await repo.getSessionSubmissions(session.id);
+    const [submissions, answersEntries] = await Promise.all([
+      repo.getSessionSubmissions(session.id),
+      Promise.all(
+        questions.map(async (q) => [q.id, await repo.getCanonicalAnswers(q.id)] as const),
+      ),
+    ]);
+    const answersByQuestionId = new Map<number, CanonicalAnswer[]>(answersEntries);
 
     // Build aftermath metadata for any already-completed rounds (for reload persistence)
     const aftermathByRound: Record<number, RoundAftermath> = {};
     for (const sub of submissions) {
       const q = questions.find((item) => item.id === sub.questionId);
       if (!q) continue;
-      const answers = await repo.getCanonicalAnswers(q.id);
+      const answers = answersByQuestionId.get(q.id) ?? [];
       const totalAttempts = locale === 'ru' ? q.totalAttemptsRu : q.totalAttemptsEn;
       const { topTraps, rarestGem } = buildCrowdBreakdown(answers, totalAttempts, locale);
       aftermathByRound[sub.roundIndex] = {
         submission: sub,
         topTraps,
         rarestGem,
-        totalCrowdPool: totalAttempts + 150,
+        totalCrowdPool: totalAttempts + BAYESIAN_ALPHA,
       };
     }
 
@@ -88,7 +95,7 @@ export async function GET(request: NextRequest) {
           (item) => item.roundIndex === session.interceptUsedRound,
         );
         if (q) {
-          const answers = await repo.getCanonicalAnswers(q.id);
+          const answers = answersByQuestionId.get(q.id) ?? [];
           const totalAttempts =
             locale === 'ru' ? q.totalAttemptsRu : q.totalAttemptsEn;
           activeIntercept = buildInterceptHint(
@@ -112,14 +119,6 @@ export async function GET(request: NextRequest) {
       agentRank = getAgentRank(session.totalStealth, session.threatLevel);
     }
 
-    const poolSizes = new Map<number, number>();
-    await Promise.all(
-      questions.map(async (q) => {
-        const ans = await repo.getCanonicalAnswers(q.id);
-        poolSizes.set(q.id, ans.length);
-      }),
-    );
-
     return NextResponse.json({
       dailySet: {
         ...activeSet,
@@ -138,7 +137,7 @@ export async function GET(request: NextRequest) {
         prompt: locale === 'ru' ? q.promptRu : q.promptEn,
         hint: locale === 'ru' ? q.hintRu : q.hintEn,
         categoryType: q.categoryType,
-        answerPoolSize: poolSizes.get(q.id) ?? 0,
+        answerPoolSize: answersByQuestionId.get(q.id)?.length ?? 0,
         totalAttempts: locale === 'ru' ? q.totalAttemptsRu : q.totalAttemptsEn,
       })),
       session,

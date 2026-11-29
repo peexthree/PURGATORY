@@ -5,6 +5,13 @@ interface Bucket {
 const buckets = new Map<string, Bucket>();
 
 /**
+ * Extracts the leading client IP from x-forwarded-for (or 'local' fallback).
+ */
+export function getClientIp(request: Request): string {
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+}
+
+/**
  * Simple in-memory sliding-window rate limiter to protect answer dictionaries
  * from automated scraping or rapid spam submissions.
  */

@@ -4,11 +4,11 @@ import { getGameRepository } from '@/db';
 
 export async function GET(req: NextRequest) {
   try {
-    const anonId = req.nextUrl.searchParams.get('anonId')?.trim();
+    const anonId = req.nextUrl.searchParams.get('anonId')?.trim() ?? '';
     const userId = req.nextUrl.searchParams.get('userId')?.trim() || null;
 
-    if (!anonId) {
-      return NextResponse.json({ error: 'Missing anonId' }, { status: 400 });
+    if (!anonId || anonId.length < 8 || anonId.length > 64) {
+      return NextResponse.json({ error: 'Valid anonId is required' }, { status: 400 });
     }
 
     const repo = getGameRepository();
@@ -28,8 +28,9 @@ export async function POST(req: NextRequest) {
       bio?: string;
     };
 
-    if (!body.anonId) {
-      return NextResponse.json({ error: 'Missing anonId' }, { status: 400 });
+    const anonId = (body.anonId ?? '').trim();
+    if (!anonId || anonId.length < 8 || anonId.length > 64) {
+      return NextResponse.json({ error: 'Valid anonId is required' }, { status: 400 });
     }
 
     let verifiedUserId: string | null = null;
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
 
     const repo = getGameRepository();
     const updated = await repo.updateAccountProfile({
-      anonId: body.anonId,
+      anonId,
       userId: verifiedUserId,
       displayName: body.displayName ?? '',
       bio: body.bio ?? '',

@@ -15,8 +15,9 @@ export async function POST(req: NextRequest) {
       anonId?: string;
     };
 
-    if (!body.accessToken || !body.anonId) {
-      return NextResponse.json({ error: 'Missing accessToken or anonId' }, { status: 400 });
+    const anonId = (body.anonId ?? '').trim();
+    if (!body.accessToken || !anonId || anonId.length < 8 || anonId.length > 64) {
+      return NextResponse.json({ error: 'Missing accessToken or valid anonId' }, { status: 400 });
     }
 
     const supabase = createClient(url, anonKey);
@@ -26,18 +27,19 @@ export async function POST(req: NextRequest) {
     }
 
     const meta = (data.user.user_metadata ?? {}) as Record<string, unknown>;
-    const displayName =
+    const rawDisplayName =
       (typeof meta.full_name === 'string' && meta.full_name) ||
       (typeof meta.name === 'string' && meta.name) ||
       (data.user.email ? data.user.email.split('@')[0] : 'Pilgrim');
+    const displayName = rawDisplayName.trim().slice(0, 40);
     const avatarUrl = typeof meta.avatar_url === 'string' ? meta.avatar_url : null;
 
     const repo = getGameRepository();
     const { linkedAnonId } = await repo.syncUserProfile({
       userId: data.user.id,
-      displayName: displayName.slice(0, 60),
+      displayName,
       avatarUrl,
-      anonId: body.anonId,
+      anonId,
     });
 
     return NextResponse.json({

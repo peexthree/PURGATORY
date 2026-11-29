@@ -15,7 +15,7 @@ Outthink the mortal crowd across 7 daily rounds: rare valid answers lift your so
 ## Commands
 ```bash
 npm install
-npm run seed      # Seed/sync 21 daily cases into SQLite (data/redacted.db)
+npm run seed      # Seed/sync 30 daily cases into SQLite (data/redacted.db)
 npm run dev       # Start Next.js dev server
 npm run build     # Production build
 npm run start     # Start production server

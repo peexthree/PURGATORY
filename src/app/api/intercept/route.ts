@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getGameRepository } from '@/db';
 import type { Locale } from '@/db/types';
 import { buildInterceptHint } from '@/lib/engine';
-import { checkRateLimitDistributed } from '@/lib/rate-limit';
+import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid parameters' }, { status: 400 });
     }
 
-    const ip = request.headers.get('x-forwarded-for') ?? 'local';
+    const ip = getClientIp(request);
     const rl = await checkRateLimitDistributed(`intercept:${anonId}:${ip}`, 15, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
@@ -58,6 +58,12 @@ export async function POST(request: NextRequest) {
     }
 
     const updatedSession = await repo.markInterceptUsed(session.id, roundIndex);
+    if (!updatedSession) {
+      return NextResponse.json(
+        { error: 'Intercept already consumed for this case' },
+        { status: 409 },
+      );
+    }
     const answers = await repo.getCanonicalAnswers(question.id);
     const totalAttempts =
       locale === 'ru' ? question.totalAttemptsRu : question.totalAttemptsEn;

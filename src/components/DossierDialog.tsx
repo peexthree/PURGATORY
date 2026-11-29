@@ -87,12 +87,12 @@ export function DossierDialog({
     >
       <div className="flex max-h-[85dvh] flex-col">
         <div className="flex items-center justify-between border-b border-[#283240] bg-[#171d26] px-5 py-4">
-          <h1
+          <h2
             id={titleId}
             className="font-mono-tech text-sm font-bold tracking-[0.14em] text-[#f2efe9] uppercase"
           >
             {title}
-          </h1>
+          </h2>
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}

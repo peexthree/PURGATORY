@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getGameRepository } from '@/db';
 import type { Locale } from '@/db/types';
 import {
+  BAYESIAN_ALPHA,
   buildCrowdBreakdown,
   computeEffectivePopularity,
   evaluateRoundScore,
   getAgentRank,
 } from '@/lib/engine';
 import { matchAnswer, normalizeText } from '@/lib/matching';
-import { checkRateLimitDistributed } from '@/lib/rate-limit';
+import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit';
 
 const MAX_FUZZY_PROMPTS_PER_ROUND = 2;
 
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid submission payload' }, { status: 400 });
     }
 
-    const ip = request.headers.get('x-forwarded-for') ?? 'local';
+    const ip = getClientIp(request);
     const rl = await checkRateLimitDistributed(`submit:${anonId}:${ip}`, 40, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
@@ -146,8 +147,10 @@ export async function POST(request: NextRequest) {
     const newMaxStreak = Math.max(session.maxStreak, evaluation.newStreak);
     const isFinalRound = roundIndex === 7;
 
-    const { session: updatedSession, submission } =
-      await repo.recordRoundSubmission({
+    let updatedSession;
+    let submission;
+    try {
+      const recorded = await repo.recordRoundSubmission({
         sessionId: session.id,
         questionId: question.id,
         roundIndex,
@@ -165,6 +168,16 @@ export async function POST(request: NextRequest) {
         newMaxStreak,
         isFinalRound,
       });
+      updatedSession = recorded.session;
+      submission = recorded.submission;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      const msg = err instanceof Error ? err.message : '';
+      if (code === '23505' || code === 'SQLITE_CONSTRAINT_UNIQUE' || msg.includes('UNIQUE constraint')) {
+        return NextResponse.json({ error: 'Round already submitted' }, { status: 409 });
+      }
+      throw err;
+    }
 
     const updatedAnswers = await repo.getCanonicalAnswers(question.id);
     const { topTraps, rarestGem } = buildCrowdBreakdown(
@@ -195,7 +208,7 @@ export async function POST(request: NextRequest) {
         submission,
         topTraps,
         rarestGem,
-        totalCrowdPool: nextTotalAttempts + 150,
+        totalCrowdPool: nextTotalAttempts + BAYESIAN_ALPHA,
       },
       percentile,
       agentRank,

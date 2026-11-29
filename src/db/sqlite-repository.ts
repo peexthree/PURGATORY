@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { counterCache } from './counter-cache';
 import { BASE_RELEASE_DATE_UTC, SEED_DAILY_CASES, addUtcDays } from './seed-data';
 import type {
   CanonicalAnswer,
@@ -104,7 +103,8 @@ export class SqliteGameRepository implements GameRepository {
         prior_en REAL NOT NULL,
         prior_ru REAL NOT NULL,
         count_en INTEGER NOT NULL DEFAULT 0,
-        count_ru INTEGER NOT NULL DEFAULT 0
+        count_ru INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (question_id, canonical_en)
       );
 
       CREATE INDEX IF NOT EXISTS idx_canonical_question
@@ -503,12 +503,15 @@ export class SqliteGameRepository implements GameRepository {
   async markInterceptUsed(
     sessionId: number,
     roundIndex: number,
-  ): Promise<PlayerSession> {
+  ): Promise<PlayerSession | null> {
     await this.ensureInitialized();
     const db = this.getDb();
-    db.prepare(
-      'UPDATE player_sessions SET intercept_used_round = ? WHERE id = ? AND intercept_used_round IS NULL',
-    ).run(roundIndex, sessionId);
+    const res = db
+      .prepare(
+        'UPDATE player_sessions SET intercept_used_round = ? WHERE id = ? AND intercept_used_round IS NULL',
+      )
+      .run(roundIndex, sessionId);
+    if (Number(res.changes) === 0) return null;
     const updated = db
       .prepare('SELECT * FROM player_sessions WHERE id = ?')
       .get(sessionId) as Record<string, unknown>;
@@ -662,12 +665,6 @@ export class SqliteGameRepository implements GameRepository {
       db.exec('ROLLBACK;');
       throw err;
     }
-
-    await counterCache.incrementQuestionAttempt(
-      params.questionId,
-      params.locale,
-      params.canonicalAnswerId,
-    );
 
     const sessionRow = db
       .prepare('SELECT * FROM player_sessions WHERE id = ?')

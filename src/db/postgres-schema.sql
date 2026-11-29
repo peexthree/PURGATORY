@@ -1,4 +1,4 @@
--- Production PostgreSQL DDL for REDACTED // ГРИФ: НОЛЬ
+-- Production PostgreSQL DDL for PURGATORY // ЧИСТИЛИЩЕ
 -- Mirrors the local SQLite schema with locale-isolated crowd pools (EN + RU),
 -- unmatched input telemetry, and fuzzy confirmation rate-capping.
 
