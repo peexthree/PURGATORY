@@ -25,6 +25,109 @@ export async function GET(request: NextRequest) {
   const isRu = searchParams.get('lang') === 'ru';
   const caseNum = (searchParams.get('case') ?? '001').slice(0, 6);
   const isDuel = searchParams.get('mode') === 'duel' || searchParams.has('duel');
+  const isRoom = searchParams.get('mode') === 'room' || searchParams.has('room');
+
+  if (isRoom) {
+    const roomCode = (searchParams.get('room') ?? 'ROOM').trim().toUpperCase().slice(0, 12);
+    return new ImageResponse(
+      (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            background: 'linear-gradient(180deg, #251C48 0%, #1B1433 52%, #132538 100%)',
+            color: '#FDF8EF',
+            padding: '52px',
+            fontFamily: isRu ? 'sans-serif' : 'monospace',
+            border: '8px solid #140C24',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '3px solid #433470',
+              paddingBottom: '24px',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', fontSize: 18, color: '#67E8F9', letterSpacing: '0.18em', fontWeight: 700 }}>
+                {isRu ? 'СИНХРОННОЕ ЛОББИ // 7 ИСПЫТАНИЙ' : 'LIVE ROOM LOBBY // 7 DAILY TRIALS'}
+              </div>
+              <div style={{ display: 'flex', fontSize: 48, fontWeight: 800, marginTop: '8px', letterSpacing: '0.05em' }}>
+                {isRu ? `ЧИСТИЛИЩЕ // СУД #${caseNum}` : `PURGATORY // TRIAL #${caseNum}`}
+              </div>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                padding: '12px 24px',
+                borderRadius: '14px',
+                border: '3px solid #A7F3D0',
+                color: '#A7F3D0',
+                fontSize: 26,
+                fontWeight: 800,
+                letterSpacing: '0.12em',
+                backgroundColor: '#0D261E',
+              }}
+            >
+              {isRu ? 'КОМНАТА' : 'ROOM'}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#241B44',
+              border: '3px solid #67E8F9',
+              borderRadius: '24px',
+              padding: '44px',
+            }}
+          >
+            <div style={{ display: 'flex', fontSize: 20, color: '#67E8F9', letterSpacing: '0.16em', fontWeight: 700 }}>
+              {isRu ? 'КОД ПРИГЛАШЕНИЯ' : 'INVITE ROOM CODE'}
+            </div>
+            <div style={{ display: 'flex', fontSize: 78, fontWeight: 800, color: '#FCD34D', marginTop: '10px', letterSpacing: '0.18em' }}>
+              {roomCode}
+            </div>
+            <div style={{ display: 'flex', fontSize: 22, color: '#C2B8DE', marginTop: '12px' }}>
+              {isRu
+                ? 'Заходи в комнату — стартуем вместе и сравним очки в реальном времени!'
+                : 'Join the room — start together and compare live scores!'}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: 20,
+              color: '#C2B8DE',
+              borderTop: '3px solid #433470',
+              paddingTop: '20px',
+            }}
+          >
+            <div style={{ display: 'flex' }}>
+              {isRu ? 'ОТКРОЙ ССЫЛКУ И НАЖМИ «ГОТОВ»' : 'OPEN LINK & MARK READY'}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', width: '48px', height: '16px', borderRadius: '6px', backgroundColor: '#A7F3D0' }} />
+              <div style={{ display: 'flex', width: '96px', height: '16px', borderRadius: '6px', backgroundColor: '#67E8F9' }} />
+            </div>
+          </div>
+        </div>
+      ),
+      { width: 1200, height: 630 },
+    );
+  }
 
   if (isDuel) {
     const duelScoreRaw = Number(searchParams.get('duel') ?? '0');

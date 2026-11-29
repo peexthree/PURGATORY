@@ -118,3 +118,24 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   linked_anon_id TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS rooms (
+  code TEXT PRIMARY KEY,
+  set_id INTEGER NOT NULL REFERENCES daily_sets(id) ON DELETE CASCADE,
+  case_number INTEGER NOT NULL,
+  locale TEXT NOT NULL CHECK (locale IN ('en', 'ru')),
+  host_anon_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'started')),
+  started_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS room_members (
+  room_code TEXT NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
+  anon_id TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  avatar_url TEXT NULL,
+  is_ready BOOLEAN NOT NULL DEFAULT FALSE,
+  joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (room_code, anon_id)
+);

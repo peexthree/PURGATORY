@@ -147,6 +147,27 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 );
 
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS rooms (
+  code TEXT PRIMARY KEY,
+  set_id INTEGER NOT NULL REFERENCES daily_sets(id) ON DELETE CASCADE,
+  case_number INTEGER NOT NULL,
+  locale TEXT NOT NULL CHECK (locale IN ('en', 'ru')),
+  host_anon_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'started')),
+  started_at TIMESTAMPTZ NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS room_members (
+  room_code TEXT NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
+  anon_id TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  avatar_url TEXT NULL,
+  is_ready BOOLEAN NOT NULL DEFAULT FALSE,
+  joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (room_code, anon_id)
+);
 `;
 
 export class PostgresGameRepository implements GameRepository {
@@ -822,5 +843,344 @@ export class PostgresGameRepository implements GameRepository {
     );
 
     return { displayName: cleanName, bio: cleanBio };
+  }
+
+  async getLeaderboard(params: {
+    setId: number;
+    locale: Locale;
+    anonId?: string | null;
+    limit?: number;
+  }) {
+    await this.ensureInitialized();
+    const limit = Math.min(Math.max(params.limit ?? 20, 1), 50);
+
+    const dailyRes = await this.pool.query<{
+      anon_id: string;
+      total_stealth: string;
+      threat_level: string;
+      max_streak: string;
+      display_name: string | null;
+      avatar_url: string | null;
+    }>(
+      `SELECT
+        ps.anon_id,
+        ps.total_stealth::text,
+        ps.threat_level::text,
+        ps.max_streak::text,
+        (
+          SELECT up.display_name
+          FROM user_profiles up
+          WHERE up.linked_anon_id = ps.anon_id AND up.display_name <> ''
+          ORDER BY up.updated_at DESC
+          LIMIT 1
+        ) AS display_name,
+        (
+          SELECT up.avatar_url
+          FROM user_profiles up
+          WHERE up.linked_anon_id = ps.anon_id AND up.avatar_url IS NOT NULL
+          ORDER BY up.updated_at DESC
+          LIMIT 1
+        ) AS avatar_url
+       FROM player_sessions ps
+       WHERE ps.set_id = $1 AND ps.locale = $2 AND ps.completed_at IS NOT NULL
+       ORDER BY ps.total_stealth DESC, ps.threat_level ASC, ps.completed_at ASC
+       LIMIT $3`,
+      [params.setId, params.locale, limit],
+    );
+
+    const allTimeRes = await this.pool.query<{
+      anon_id: string;
+      total_grace: string;
+      avg_sin: string;
+      best_streak: string;
+      games_completed: string;
+      display_name: string | null;
+      avatar_url: string | null;
+    }>(
+      `SELECT
+        ps.anon_id,
+        SUM(ps.total_stealth)::text AS total_grace,
+        ROUND(AVG(ps.threat_level), 0)::text AS avg_sin,
+        MAX(ps.max_streak)::text AS best_streak,
+        COUNT(*)::text AS games_completed,
+        (
+          SELECT up.display_name
+          FROM user_profiles up
+          WHERE up.linked_anon_id = ps.anon_id AND up.display_name <> ''
+          ORDER BY up.updated_at DESC
+          LIMIT 1
+        ) AS display_name,
+        (
+          SELECT up.avatar_url
+          FROM user_profiles up
+          WHERE up.linked_anon_id = ps.anon_id AND up.avatar_url IS NOT NULL
+          ORDER BY up.updated_at DESC
+          LIMIT 1
+        ) AS avatar_url
+       FROM player_sessions ps
+       WHERE ps.locale = $1 AND ps.completed_at IS NOT NULL
+       GROUP BY ps.anon_id
+       ORDER BY SUM(ps.total_stealth) DESC, ROUND(AVG(ps.threat_level), 0) ASC
+       LIMIT $2`,
+      [params.locale, limit],
+    );
+
+    const fallbackName = (anonId: string) =>
+      `${params.locale === 'ru' ? 'Душа' : 'Soul'} #${anonId.slice(-4).toUpperCase()}`;
+
+    const daily = dailyRes.rows.map((r, idx) => ({
+      rank: idx + 1,
+      anonId: r.anon_id,
+      displayName: r.display_name?.trim() || fallbackName(r.anon_id),
+      avatarUrl: r.avatar_url ?? null,
+      totalGrace: Number(r.total_stealth),
+      threatLevel: Number(r.threat_level),
+      maxStreak: Number(r.max_streak),
+      isCurrentUser: Boolean(params.anonId && r.anon_id === params.anonId),
+    }));
+
+    const allTime = allTimeRes.rows.map((r, idx) => ({
+      rank: idx + 1,
+      anonId: r.anon_id,
+      displayName: r.display_name?.trim() || fallbackName(r.anon_id),
+      avatarUrl: r.avatar_url ?? null,
+      totalGrace: Number(r.total_grace),
+      threatLevel: Number(r.avg_sin),
+      maxStreak: Number(r.best_streak),
+      gamesCompleted: Number(r.games_completed),
+      isCurrentUser: Boolean(params.anonId && r.anon_id === params.anonId),
+    }));
+
+    let myDailyRank: number | null = null;
+    let myAllTimeRank: number | null = null;
+    if (params.anonId) {
+      const myDaily = await this.pool.query<{ total_stealth: number }>(
+        `SELECT total_stealth FROM player_sessions
+         WHERE set_id = $1 AND locale = $2 AND anon_id = $3 AND completed_at IS NOT NULL`,
+        [params.setId, params.locale, params.anonId],
+      );
+      if (myDaily.rows[0]) {
+        const higher = await this.pool.query<{ cnt: string }>(
+          `SELECT COUNT(*)::text AS cnt FROM player_sessions
+           WHERE set_id = $1 AND locale = $2 AND completed_at IS NOT NULL AND total_stealth > $3`,
+          [params.setId, params.locale, myDaily.rows[0].total_stealth],
+        );
+        myDailyRank = Number(higher.rows[0]?.cnt ?? 0) + 1;
+      }
+
+      const myTotal = await this.pool.query<{ total_grace: string | null }>(
+        `SELECT SUM(total_stealth)::text AS total_grace FROM player_sessions
+         WHERE locale = $1 AND anon_id = $2 AND completed_at IS NOT NULL`,
+        [params.locale, params.anonId],
+      );
+      const myTotalGrace = myTotal.rows[0]?.total_grace;
+      if (myTotalGrace !== null && myTotalGrace !== undefined) {
+        const higherAll = await this.pool.query<{ cnt: string }>(
+          `SELECT COUNT(*)::text AS cnt FROM (
+             SELECT anon_id, SUM(total_stealth) AS total_grace
+             FROM player_sessions
+             WHERE locale = $1 AND completed_at IS NOT NULL
+             GROUP BY anon_id
+             HAVING SUM(total_stealth) > $2
+           ) t`,
+          [params.locale, Number(myTotalGrace)],
+        );
+        myAllTimeRank = Number(higherAll.rows[0]?.cnt ?? 0) + 1;
+      }
+    }
+
+    return { daily, allTime, myDailyRank, myAllTimeRank };
+  }
+
+  private generateRoomCode(): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i += 1) {
+      code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    return code;
+  }
+
+  async createRoom(params: {
+    setId: number;
+    caseNumber: number;
+    locale: Locale;
+    hostAnonId: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  }) {
+    await this.ensureInitialized();
+    let code = this.generateRoomCode();
+    for (let i = 0; i < 5; i += 1) {
+      const exists = await this.pool.query('SELECT 1 FROM rooms WHERE code = $1', [code]);
+      if (exists.rowCount === 0) break;
+      code = this.generateRoomCode();
+    }
+
+    await this.pool.query(
+      `INSERT INTO rooms (code, set_id, case_number, locale, host_anon_id, status)
+       VALUES ($1, $2, $3, $4, $5, 'waiting')`,
+      [code, params.setId, params.caseNumber, params.locale, params.hostAnonId],
+    );
+
+    await this.pool.query(
+      `INSERT INTO room_members (room_code, anon_id, display_name, avatar_url, is_ready)
+       VALUES ($1, $2, $3, $4, TRUE)
+       ON CONFLICT (room_code, anon_id) DO UPDATE SET
+         display_name = EXCLUDED.display_name,
+         avatar_url = EXCLUDED.avatar_url,
+         is_ready = TRUE`,
+      [
+        code,
+        params.hostAnonId,
+        (params.displayName ?? '').trim().slice(0, 40),
+        params.avatarUrl ?? null,
+      ],
+    );
+
+    const state = await this.getRoomState(code);
+    if (!state) {
+      throw new Error('Failed to create room');
+    }
+    return state;
+  }
+
+  async joinRoom(params: {
+    code: string;
+    anonId: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  }) {
+    await this.ensureInitialized();
+    const cleanCode = params.code.trim().toUpperCase().slice(0, 12);
+    const roomRes = await this.pool.query<{ code: string; host_anon_id: string }>(
+      'SELECT code, host_anon_id FROM rooms WHERE code = $1',
+      [cleanCode],
+    );
+    const room = roomRes.rows[0];
+    if (!room) return null;
+
+    const isHost = room.host_anon_id === params.anonId;
+    await this.pool.query(
+      `INSERT INTO room_members (room_code, anon_id, display_name, avatar_url, is_ready)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (room_code, anon_id) DO UPDATE SET
+         display_name = CASE WHEN EXCLUDED.display_name <> '' THEN EXCLUDED.display_name ELSE room_members.display_name END,
+         avatar_url = COALESCE(EXCLUDED.avatar_url, room_members.avatar_url)`,
+      [
+        cleanCode,
+        params.anonId,
+        (params.displayName ?? '').trim().slice(0, 40),
+        params.avatarUrl ?? null,
+        isHost,
+      ],
+    );
+
+    return this.getRoomState(cleanCode);
+  }
+
+  async setRoomReady(params: { code: string; anonId: string; isReady: boolean }) {
+    await this.ensureInitialized();
+    const cleanCode = params.code.trim().toUpperCase().slice(0, 12);
+    await this.pool.query(
+      `UPDATE room_members SET is_ready = $1 WHERE room_code = $2 AND anon_id = $3`,
+      [params.isReady, cleanCode, params.anonId],
+    );
+    return this.getRoomState(cleanCode);
+  }
+
+  async startRoom(params: { code: string; hostAnonId: string }) {
+    await this.ensureInitialized();
+    const cleanCode = params.code.trim().toUpperCase().slice(0, 12);
+    await this.pool.query(
+      `UPDATE rooms
+       SET status = 'started', started_at = COALESCE(started_at, NOW())
+       WHERE code = $1 AND host_anon_id = $2`,
+      [cleanCode, params.hostAnonId],
+    );
+    return this.getRoomState(cleanCode);
+  }
+
+  async getRoomState(code: string) {
+    await this.ensureInitialized();
+    const cleanCode = code.trim().toUpperCase().slice(0, 12);
+    const roomRes = await this.pool.query<{
+      code: string;
+      set_id: number;
+      case_number: number;
+      locale: Locale;
+      host_anon_id: string;
+      status: 'waiting' | 'started';
+      started_at: string | null;
+      created_at: string;
+    }>(
+      `SELECT code, set_id, case_number, locale, host_anon_id, status, started_at::text, created_at::text
+       FROM rooms WHERE code = $1`,
+      [cleanCode],
+    );
+    const room = roomRes.rows[0];
+    if (!room) return null;
+
+    const membersRes = await this.pool.query<{
+      anon_id: string;
+      resolved_name: string;
+      resolved_avatar: string | null;
+      is_ready: boolean;
+      total_grace: string;
+      threat_level: string;
+      completed: boolean;
+      rounds_completed: string;
+    }>(
+      `SELECT
+        rm.anon_id,
+        rm.is_ready,
+        COALESCE(
+          NULLIF(rm.display_name, ''),
+          (SELECT up.display_name FROM user_profiles up WHERE up.linked_anon_id = rm.anon_id AND up.display_name <> '' ORDER BY up.updated_at DESC LIMIT 1),
+          ''
+        ) AS resolved_name,
+        COALESCE(
+          rm.avatar_url,
+          (SELECT up.avatar_url FROM user_profiles up WHERE up.linked_anon_id = rm.anon_id AND up.avatar_url IS NOT NULL ORDER BY up.updated_at DESC LIMIT 1)
+        ) AS resolved_avatar,
+        COALESCE(ps.total_stealth, 0)::text AS total_grace,
+        COALESCE(ps.threat_level, 0)::text AS threat_level,
+        (ps.completed_at IS NOT NULL) AS completed,
+        COALESCE((SELECT COUNT(*) FROM round_submissions rs WHERE rs.session_id = ps.id), 0)::text AS rounds_completed
+       FROM room_members rm
+       LEFT JOIN player_sessions ps
+         ON ps.anon_id = rm.anon_id AND ps.set_id = $1 AND ps.locale = $2
+       WHERE rm.room_code = $3
+       ORDER BY
+         CASE WHEN rm.anon_id = $4 THEN 0 ELSE 1 END,
+         COALESCE(ps.total_stealth, 0) DESC,
+         rm.joined_at ASC`,
+      [room.set_id, room.locale, room.code, room.host_anon_id],
+    );
+
+    const fallbackName = (anonId: string) =>
+      `${room.locale === 'ru' ? 'Душа' : 'Soul'} #${anonId.slice(-4).toUpperCase()}`;
+
+    return {
+      code: room.code,
+      setId: Number(room.set_id),
+      caseNumber: Number(room.case_number),
+      locale: room.locale,
+      hostAnonId: room.host_anon_id,
+      status: room.status,
+      startedAt: room.started_at,
+      createdAt: room.created_at,
+      members: membersRes.rows.map((r) => ({
+        anonId: r.anon_id,
+        displayName: r.resolved_name?.trim() || fallbackName(r.anon_id),
+        avatarUrl: r.resolved_avatar ?? null,
+        isHost: r.anon_id === room.host_anon_id,
+        isReady: Boolean(r.is_ready),
+        roundsCompleted: Number(r.rounds_completed ?? 0),
+        totalGrace: Number(r.total_grace ?? 0),
+        threatLevel: Number(r.threat_level ?? 0),
+        completed: Boolean(r.completed),
+      })),
+    };
   }
 }

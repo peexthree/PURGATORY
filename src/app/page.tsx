@@ -18,6 +18,46 @@ export async function generateMetadata({
   const duelRaw = firstParam(params.duel);
   const caseRaw = firstParam(params.case);
   const challengerRaw = firstParam(params.challenger);
+  const roomRaw = firstParam(params.room);
+
+  if (roomRaw && roomRaw.trim().length > 0) {
+    const roomCode = roomRaw.trim().toUpperCase().slice(0, 12);
+    const caseNumVal = Number(caseRaw);
+    const caseStr = String(
+      Number.isFinite(caseNumVal) && caseNumVal > 0 ? Math.round(caseNumVal) : 1,
+    ).padStart(3, '0');
+
+    const title = isRu
+      ? `🚪 Комната #${roomCode} — ЧИСТИЛИЩЕ #${caseStr}`
+      : `🚪 Room #${roomCode} — PURGATORY #${caseStr}`;
+    const description = isRu
+      ? `Приглашение в синхронную комнату на Суд #${caseStr}. Заходи в лобби и соревнуйся с друзьями в реальном времени!`
+      : `You are invited to a live Purgatory room for Trial #${caseStr}. Join the lobby and compete together!`;
+    const ogParams = new URLSearchParams({
+      mode: 'room',
+      room: roomCode,
+      case: caseStr,
+      lang: isRu ? 'ru' : 'en',
+    });
+    const ogImageUrl = `/api/og?${ogParams.toString()}`;
+
+    return {
+      title,
+      description,
+      openGraph: {
+        title,
+        description,
+        type: 'website',
+        images: [{ url: ogImageUrl, width: 1200, height: 630, alt: title }],
+      },
+      twitter: {
+        card: 'summary_large_image',
+        title,
+        description,
+        images: [ogImageUrl],
+      },
+    };
+  }
 
   const duelNum = duelRaw !== undefined ? Number(duelRaw) : Number.NaN;
   const hasDuel = duelRaw !== undefined && Number.isFinite(duelNum) && duelNum >= 0;

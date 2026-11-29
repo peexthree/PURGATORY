@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Users } from 'lucide-react';
 import type {
   AccountProfileSummary,
   AgentRank,
@@ -8,6 +9,7 @@ import type {
   InterceptHint,
   Locale,
   PlayerSession,
+  RoomState,
   RoundAftermath,
   RoundSubmission,
 } from '@/db/types';
@@ -29,7 +31,9 @@ import { AftermathDossier } from './AftermathDossier';
 import { DossierDialog } from './DossierDialog';
 import { FinalDossierReport } from './FinalDossierReport';
 import { InterrogationConsole } from './InterrogationConsole';
+import { LeaderboardPanel } from './LeaderboardPanel';
 import { PurgatoryRealmBar } from './PurgatoryRealmBar';
+import { RoomLobbyDialog } from './RoomLobbyDialog';
 import {
   BookOfFatesIcon,
   BrandScalesIcon,
@@ -116,6 +120,13 @@ export function RedactedGame() {
     avgSin: number;
     topGrace: number;
   } | null>(null);
+  const [statsTab, setStatsTab] = useState<'leaderboard' | 'stats'>('leaderboard');
+  const [roomOpen, setRoomOpen] = useState(false);
+  const [activeRoom, setActiveRoom] = useState<RoomState | null>(null);
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [roomLoading, setRoomLoading] = useState(false);
+  const pendingRoomCodeRef = useRef<string | null>(null);
+  const prevRoomStatusRef = useRef<'waiting' | 'started' | null>(null);
 
   // Initialize client-only localStorage profile & URL duel/case params
   useEffect(() => {
@@ -125,6 +136,11 @@ export function RedactedGame() {
     const duelParam = Number(params.get('duel'));
     const langParam = params.get('lang');
     const challengerParam = params.get('challenger');
+    const roomParam = params.get('room');
+
+    if (roomParam) {
+      pendingRoomCodeRef.current = roomParam.trim().toUpperCase().slice(0, 12);
+    }
 
     if (Number.isInteger(caseParam) && caseParam > 0) {
       setSelectedCaseNumber(caseParam);
@@ -290,6 +306,166 @@ export function RedactedGame() {
   const locale: Locale = profile?.locale ?? 'en';
   const copy = UI_COPY[locale];
   const muted = profile?.muted ?? false;
+
+  const handleCreateRoom = useCallback(async () => {
+    if (!profile?.anonId || !data?.dailySet) return;
+    setRoomLoading(true);
+    setRoomError(null);
+    try {
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create',
+          anonId: profile.anonId,
+          setId: data.dailySet.id,
+          caseNumber: data.dailySet.caseNumber,
+          locale,
+          displayName: accountProfile?.displayName || authUser?.displayName || '',
+          avatarUrl: authUser?.avatarUrl ?? null,
+        }),
+      });
+      if (!res.ok) {
+        setRoomError(locale === 'ru' ? 'Не удалось создать комнату' : 'Failed to create room');
+        return;
+      }
+      const room = (await res.json()) as RoomState;
+      prevRoomStatusRef.current = room.status;
+      setActiveRoom(room);
+    } catch {
+      setRoomError(locale === 'ru' ? 'Ошибка сети' : 'Network error');
+    } finally {
+      setRoomLoading(false);
+    }
+  }, [profile?.anonId, data?.dailySet, locale, accountProfile?.displayName, authUser?.displayName, authUser?.avatarUrl]);
+
+  const handleJoinRoom = useCallback(
+    async (code: string) => {
+      if (!profile?.anonId) return;
+      setRoomLoading(true);
+      setRoomError(null);
+      try {
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'join',
+            code,
+            anonId: profile.anonId,
+            displayName: accountProfile?.displayName || authUser?.displayName || '',
+            avatarUrl: authUser?.avatarUrl ?? null,
+          }),
+        });
+        if (!res.ok) {
+          setRoomError(locale === 'ru' ? 'Комната не найдена' : 'Room not found');
+          return;
+        }
+        const room = (await res.json()) as RoomState;
+        prevRoomStatusRef.current = room.status;
+        setActiveRoom(room);
+        setSelectedCaseNumber(room.caseNumber);
+        setRoomOpen(room.status === 'waiting');
+      } catch {
+        setRoomError(locale === 'ru' ? 'Ошибка сети' : 'Network error');
+      } finally {
+        setRoomLoading(false);
+      }
+    },
+    [profile?.anonId, locale, accountProfile?.displayName, authUser?.displayName, authUser?.avatarUrl],
+  );
+
+  const handleToggleReady = useCallback(
+    async (isReady: boolean) => {
+      if (!profile?.anonId || !activeRoom) return;
+      setRoomLoading(true);
+      try {
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'ready',
+            code: activeRoom.code,
+            anonId: profile.anonId,
+            isReady,
+          }),
+        });
+        if (res.ok) {
+          const room = (await res.json()) as RoomState;
+          setActiveRoom(room);
+        }
+      } finally {
+        setRoomLoading(false);
+      }
+    },
+    [profile?.anonId, activeRoom],
+  );
+
+  const handleStartRoom = useCallback(async () => {
+    if (!profile?.anonId || !activeRoom) return;
+    setRoomLoading(true);
+    try {
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'start',
+          code: activeRoom.code,
+          anonId: profile.anonId,
+        }),
+      });
+      if (res.ok) {
+        const room = (await res.json()) as RoomState;
+        prevRoomStatusRef.current = room.status;
+        setActiveRoom(room);
+        setRoomOpen(false);
+      }
+    } finally {
+      setRoomLoading(false);
+    }
+  }, [profile?.anonId, activeRoom]);
+
+  const handleLeaveRoom = useCallback(() => {
+    setActiveRoom(null);
+    prevRoomStatusRef.current = null;
+    setRoomError(null);
+  }, []);
+
+  // Auto-join room from ?room=CODE invite link
+  useEffect(() => {
+    const code = pendingRoomCodeRef.current;
+    if (!code || !profile?.anonId) return;
+    pendingRoomCodeRef.current = null;
+    void handleJoinRoom(code);
+  }, [profile?.anonId, handleJoinRoom]);
+
+  // Poll active room every 2.5s for synchronous start and live scores
+  useEffect(() => {
+    if (!activeRoom?.code) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/rooms?code=${encodeURIComponent(activeRoom.code)}`);
+        if (!res.ok || cancelled) return;
+        const next = (await res.json()) as RoomState;
+        if (cancelled) return;
+        if (prevRoomStatusRef.current === 'waiting' && next.status === 'started') {
+          setSelectedCaseNumber(next.caseNumber);
+          setRoomOpen(false);
+        }
+        prevRoomStatusRef.current = next.status;
+        setActiveRoom(next);
+      } catch {
+        // ignore transient poll failures
+      }
+    };
+    const id = window.setInterval(() => {
+      void poll();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [activeRoom?.code]);
 
   const toggleLocale = () => {
     if (!profile) return;
@@ -592,16 +768,41 @@ export function RedactedGame() {
 
           <button
             type="button"
-            onClick={() => setStatsOpen(true)}
+            onClick={() => {
+              setStatsTab('leaderboard');
+              setStatsOpen(true);
+            }}
             data-tip={
               locale === 'ru'
-                ? 'Статистика и мировая сводка'
-                : 'Stats & global telemetry'
+                ? 'Лидерборд и мировая сводка'
+                : 'Leaderboard & global telemetry'
             }
             aria-label={copy.statsTitle}
             className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-10 sm:w-10"
           >
             <OracleStatsIcon size={26} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRoomError(null);
+              setRoomOpen(true);
+            }}
+            data-tip={
+              locale === 'ru'
+                ? 'Комнаты для игры с друзьями'
+                : 'Private rooms with friends'
+            }
+            aria-label={locale === 'ru' ? 'Комнаты' : 'Rooms'}
+            className={`pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-10 sm:w-10 ${
+              activeRoom ? 'border-[#67e8f9]' : ''
+            }`}
+          >
+            <Users className="h-4.5 w-4.5 text-[#67e8f9]" />
+            {activeRoom ? (
+              <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#140c24] bg-[#a7f3d0]" />
+            ) : null}
           </button>
 
           <button
@@ -668,6 +869,39 @@ export function RedactedGame() {
         <p className="mx-auto hidden w-fit rounded-xl border border-[#7c66bd]/45 bg-[#191233]/62 px-3.5 py-1.5 text-center text-xs text-[#fdf8ef] shadow-[0_2px_0_rgba(14,8,28,0.65)] backdrop-blur-md sm:block sm:text-sm">
           {copy.tagline}
         </p>
+
+        {activeRoom ? (
+          <div className="cel-subcard flex flex-wrap items-center justify-between gap-2 rounded-xl border-[#67e8f9]/60 px-3.5 py-2">
+            <div className="flex items-center gap-2 text-xs">
+              <Users className="h-4 w-4 text-[#67e8f9]" />
+              <span className="font-mono-tech font-bold text-[#67e8f9] uppercase">
+                {locale === 'ru' ? `КОМНАТА #${activeRoom.code}` : `ROOM #${activeRoom.code}`}
+              </span>
+              <span className="font-mono-tech text-[#c2b8de]">
+                · {activeRoom.members.length}{' '}
+                {locale === 'ru' ? 'игр.' : 'players'}
+              </span>
+              {activeRoom.status === 'waiting' ? (
+                <span className="font-mono-tech rounded bg-[#fcd34d]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#fcd34d] uppercase">
+                  {locale === 'ru' ? 'ЖДЁМ СТАРТ' : 'WAITING'}
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => setRoomOpen(true)}
+              className="font-mono-tech rounded-lg border border-[#67e8f9]/60 bg-[#0e2433] px-2.5 py-1 text-[10px] font-bold text-[#67e8f9] uppercase transition-colors hover:bg-[#16364d]"
+            >
+              {activeRoom.status === 'waiting'
+                ? locale === 'ru'
+                  ? 'Открыть лобби'
+                  : 'Open lobby'
+                : locale === 'ru'
+                  ? 'Таблица комнаты'
+                  : 'Room standings'}
+            </button>
+          </div>
+        ) : null}
 
         {loading && !data ? (
           <div className="cel-card rounded-2xl p-8 text-center">
@@ -1079,11 +1313,52 @@ export function RedactedGame() {
       <DossierDialog
         open={statsOpen}
         onClose={() => setStatsOpen(false)}
-        title={copy.statsTitle}
+        title={
+          statsTab === 'leaderboard'
+            ? locale === 'ru'
+              ? 'ЛИДЕРБОРД ЧИСТИЛИЩА'
+              : 'PURGATORY LEADERBOARD'
+            : copy.statsTitle
+        }
         closeLabel={copy.closeBtn}
       >
         {profile ? (
           <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-[#140c24] bg-[#160f30] p-1">
+              <button
+                type="button"
+                onClick={() => setStatsTab('leaderboard')}
+                className={`font-mono-tech rounded-lg px-3 py-1.5 text-[11px] font-bold tracking-[0.08em] uppercase transition-colors ${
+                  statsTab === 'leaderboard'
+                    ? 'bg-[#fcd34d] text-[#140c24]'
+                    : 'text-[#c2b8de] hover:text-[#fdf8ef]'
+                }`}
+              >
+                {locale === 'ru' ? 'Лидерборд' : 'Leaderboard'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatsTab('stats')}
+                className={`font-mono-tech rounded-lg px-3 py-1.5 text-[11px] font-bold tracking-[0.08em] uppercase transition-colors ${
+                  statsTab === 'stats'
+                    ? 'bg-[#67e8f9] text-[#140c24]'
+                    : 'text-[#c2b8de] hover:text-[#fdf8ef]'
+                }`}
+              >
+                {locale === 'ru' ? 'Моя сводка' : 'My Stats'}
+              </button>
+            </div>
+
+            {statsTab === 'leaderboard' ? (
+              <LeaderboardPanel
+                setId={data?.dailySet.id ?? 1}
+                caseNumber={data?.dailySet.caseNumber ?? 1}
+                locale={locale}
+                anonId={profile.anonId}
+                open={statsOpen && statsTab === 'leaderboard'}
+              />
+            ) : (
+              <>
             {/* Optional Google OAuth Soul Binding */}
             {authAvailable ? (
               <div className="cel-subcard flex items-center justify-between gap-3 rounded-xl p-3">
@@ -1239,6 +1514,8 @@ export function RedactedGame() {
                 </div>
               )}
             </div>
+              </>
+            )}
           </div>
         ) : null}
       </DossierDialog>
@@ -1297,6 +1574,21 @@ export function RedactedGame() {
           </div>
         ) : null}
       </DossierDialog>
+      <RoomLobbyDialog
+        open={roomOpen}
+        onClose={() => setRoomOpen(false)}
+        room={activeRoom}
+        anonId={profile?.anonId ?? null}
+        locale={locale}
+        caseNumber={data?.dailySet.caseNumber ?? 1}
+        onCreateRoom={handleCreateRoom}
+        onJoinRoom={handleJoinRoom}
+        onToggleReady={handleToggleReady}
+        onStartRoom={handleStartRoom}
+        onLeaveRoom={handleLeaveRoom}
+        roomError={roomError}
+        roomLoading={roomLoading}
+      />
       </div>
     </div>
   );

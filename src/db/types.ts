@@ -177,6 +177,81 @@ export interface GameRepository {
     displayName: string;
     bio: string;
   }): Promise<{ displayName: string; bio: string }>;
+  getLeaderboard(params: {
+    setId: number;
+    locale: Locale;
+    anonId?: string | null;
+    limit?: number;
+  }): Promise<LeaderboardResponse>;
+  createRoom(params: {
+    setId: number;
+    caseNumber: number;
+    locale: Locale;
+    hostAnonId: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  }): Promise<RoomState>;
+  joinRoom(params: {
+    code: string;
+    anonId: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  }): Promise<RoomState | null>;
+  setRoomReady(params: {
+    code: string;
+    anonId: string;
+    isReady: boolean;
+  }): Promise<RoomState | null>;
+  startRoom(params: {
+    code: string;
+    hostAnonId: string;
+  }): Promise<RoomState | null>;
+  getRoomState(code: string): Promise<RoomState | null>;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  anonId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  totalGrace: number;
+  threatLevel: number;
+  maxStreak: number;
+  gamesCompleted?: number;
+  isCurrentUser: boolean;
+}
+
+export interface LeaderboardResponse {
+  daily: LeaderboardEntry[];
+  allTime: LeaderboardEntry[];
+  myDailyRank: number | null;
+  myAllTimeRank: number | null;
+}
+
+export type RoomStatus = 'waiting' | 'started';
+
+export interface RoomMemberState {
+  anonId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isHost: boolean;
+  isReady: boolean;
+  roundsCompleted: number;
+  totalGrace: number;
+  threatLevel: number;
+  completed: boolean;
+}
+
+export interface RoomState {
+  code: string;
+  setId: number;
+  caseNumber: number;
+  locale: Locale;
+  hostAnonId: string;
+  status: RoomStatus;
+  startedAt: string | null;
+  createdAt: string;
+  members: RoomMemberState[];
 }
 
 export interface AccountProfileSummary {
