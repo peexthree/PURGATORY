@@ -46,6 +46,23 @@ export async function GET(req: NextRequest) {
   const taskFilter = req.nextUrl.searchParams.get('task'); // optional: 'generate' | 'curate' | 'dispatch'
   const repo = getGameRepository();
   const todayUtc = new Date().toISOString().slice(0, 10);
+
+  // Cooldown guard: prevent accidental browser refreshes / retries from burning 5 RPM / 20 RPD
+  if (!force) {
+    const lastRunRaw = await repo.getAppSetting('ai_curator_last_run').catch(() => null);
+    if (lastRunRaw) {
+      const elapsedMs = Date.now() - Number(lastRunRaw);
+      if (Number.isFinite(elapsedMs) && elapsedMs < 5 * 60_000) {
+        return NextResponse.json({
+          ok: true,
+          skipped: true,
+          reason: `Cooldown active (${Math.ceil((5 * 60_000 - elapsedMs) / 1000)}s left)`,
+          apiCallsUsed: 0,
+        });
+      }
+    }
+  }
+  await repo.setAppSetting('ai_curator_last_run', String(Date.now())).catch(() => {});
   const summary: {
     generatedCase: number | null;
     generatedDateUtc: string | null;
@@ -158,7 +175,14 @@ export async function GET(req: NextRequest) {
     }
   };
 
-  await Promise.all([runGenerate(), runCurate(), runDispatch()]);
+  await runGenerate();
+  const hitRateLimit = summary.errors.some(
+    (e) => e.includes('429') || e.includes('RESOURCE_EXHAUSTED'),
+  );
+  if (!hitRateLimit) {
+    await runCurate();
+    await runDispatch();
+  }
 
   return NextResponse.json({ ok: summary.errors.length === 0, ...summary });
 }
