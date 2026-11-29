@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { PlayerSession, RoundSubmission } from '@/db/types';
 import { getStreakMultiplier } from '@/lib/engine';
 import type { UiStrings } from '@/lib/i18n';
@@ -28,6 +30,7 @@ export function PurgatoryRealmBar({
   currentRoundIndex,
   copy,
 }: PurgatoryRealmBarProps) {
+  const [expanded, setExpanded] = useState(false);
   const subByRound = new Map<number, RoundSubmission>();
   for (const s of submissions) {
     subByRound.set(s.roundIndex, s);
@@ -43,8 +46,43 @@ export function PurgatoryRealmBar({
   return (
     <section
       aria-label="Soul ascension telemetry"
-      className="cel-card rounded-2xl p-2 sm:p-4"
+      className="cel-card overflow-hidden rounded-2xl"
     >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-[#241b44]/60 sm:px-4 sm:py-2.5"
+      >
+        <div className="font-mono-tech flex flex-wrap items-center gap-2.5 text-xs font-extrabold sm:gap-4 sm:text-sm">
+          <span className="inline-flex items-center gap-1 text-[#fcd34d] tabular-nums">
+            <TierSeraphIcon size={18} />
+            <span>{session.totalStealth.toLocaleString()}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#fb4d58] tabular-nums">
+            <SinTridentIcon size={18} active={session.threatLevel >= 50} />
+            <span>{session.threatLevel}%</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#67e8f9] tabular-nums">
+            <StreakFlameIcon size={18} active={session.streakCount > 0} />
+            <span>×{multiplier.toFixed(2).replace(/\.00$/, '.0')}</span>
+          </span>
+          <span className="text-[11px] font-bold text-[#c2b8de]">
+            {submissions.length}/7
+          </span>
+        </div>
+
+        <span
+          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#433470] bg-[#1b1433] text-[#fcd34d] transition-transform duration-200 ${
+            expanded ? 'rotate-180' : ''
+          }`}
+        >
+          <ChevronDown className="h-3.5 w-3.5" />
+        </span>
+      </button>
+
+      {expanded ? (
+        <div className="border-t border-[#433470]/60 p-2 sm:p-4">
       {/* Living Hell <-> Purgatory <-> Heaven Soul Spectrum */}
       <div
         data-tip={
@@ -193,6 +231,8 @@ export function PurgatoryRealmBar({
           );
         })}
       </div>
+        </div>
+      ) : null}
     </section>
   );
 }

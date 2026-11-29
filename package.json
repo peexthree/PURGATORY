@@ -12,6 +12,7 @@
     "test": "tsx --test tests/engine.test.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "@supabase/supabase-js": "^2.119.2",
     "@types/pg": "^8.23.1",
     "lucide-react": "^1.84.0",

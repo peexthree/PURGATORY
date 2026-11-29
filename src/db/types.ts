@@ -216,6 +216,19 @@ export interface GameRepository {
     hostAnonId: string;
   }): Promise<RoomState | null>;
   getRoomState(code: string): Promise<RoomState | null>;
+  getScheduleBufferMeta(todayUtc: string): Promise<{
+    futureSetsCount: number;
+    nextCaseNumber: number;
+    nextDateUtc: string;
+    recentThemes: string[];
+  }>;
+  createGeneratedDailySet(input: GeneratedDailySetInput): Promise<DailySet>;
+  getTopUnmatchedInputs(limit?: number, minHits?: number): Promise<UnmatchedInputRecord[]>;
+  applyCurationActions(actions: CurationAction[]): Promise<{
+    synonymsAdded: number;
+    answersCreated: number;
+    rejected: number;
+  }>;
 }
 
 export interface LeaderboardEntry {
@@ -274,11 +287,96 @@ export interface AccountProfileSummary {
   avgSin: number;
 }
 
+export interface CommunityAnswerHighlight {
+  label: string;
+  count: number;
+  prompt: string;
+}
+
+export interface CommunityInsights {
+  totalSoulsJudged: number;
+  totalAnswersSubmitted: number;
+  seraphRatePct: number;
+  burnedRatePct: number;
+  maxStreakRecord: number;
+  mostPopularTrap: CommunityAnswerHighlight | null;
+  rarestGem: CommunityAnswerHighlight | null;
+}
+
 export interface GlobalDailyStats {
   completedCount: number;
   avgGrace: number;
   avgSin: number;
   topGrace: number;
+  community?: CommunityInsights;
 }
 
 export type FunnelEventName = 'share_copied' | 'duel_copied' | 'duel_opened';
+
+export interface GeneratedCanonicalAnswerInput {
+  canonicalEn: string;
+  canonicalRu: string;
+  synonymsEn: string[];
+  synonymsRu: string[];
+  priorEn: number;
+  priorRu: number;
+}
+
+export interface GeneratedQuestionInput {
+  roundIndex: number;
+  promptEn: string;
+  promptRu: string;
+  hintEn: string;
+  hintRu: string;
+  categoryType: string;
+  answers: GeneratedCanonicalAnswerInput[];
+}
+
+export interface GeneratedDailySetInput {
+  caseNumber: number;
+  dateUtc: string;
+  themeEn: string;
+  themeRu: string;
+  questions: GeneratedQuestionInput[];
+}
+
+export interface UnmatchedInputRecord {
+  id: number;
+  questionId: number;
+  lang: Locale;
+  normalizedInput: string;
+  rawSample: string;
+  hitCount: number;
+  promptEn: string;
+  promptRu: string;
+  existingCanonicals: Array<{
+    id: number;
+    canonicalEn: string;
+    canonicalRu: string;
+  }>;
+}
+
+export type CurationAction =
+  | {
+      type: 'add_synonym';
+      unmatchedId: number;
+      questionId: number;
+      lang: Locale;
+      canonicalAnswerId: number;
+      synonym: string;
+    }
+  | {
+      type: 'create_answer';
+      unmatchedId: number;
+      questionId: number;
+      canonicalEn: string;
+      canonicalRu: string;
+      synonymsEn: string[];
+      synonymsRu: string[];
+      priorEn: number;
+      priorRu: number;
+    }
+  | {
+      type: 'reject';
+      unmatchedId: number;
+    };

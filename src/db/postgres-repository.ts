@@ -828,12 +828,88 @@ export class PostgresGameRepository implements GameRepository {
       [setId, locale],
     );
 
+    const sessionAggRes = await this.pool.query<{
+      total_souls: string;
+      max_streak_record: string;
+    }>(
+      `SELECT
+        COUNT(*)::text AS total_souls,
+        COALESCE(MAX(max_streak), 0)::text AS max_streak_record
+       FROM player_sessions
+       WHERE locale = $1 AND completed_at IS NOT NULL`,
+      [locale],
+    );
+
+    const subAggRes = await this.pool.query<{
+      total_answers: string;
+      ghost_count: string;
+      burned_count: string;
+    }>(
+      `SELECT
+        COUNT(*)::text AS total_answers,
+        COALESCE(SUM(CASE WHEN rs.tier = 'GHOST' THEN 1 ELSE 0 END), 0)::text AS ghost_count,
+        COALESCE(SUM(CASE WHEN rs.tier = 'BURNED' THEN 1 ELSE 0 END), 0)::text AS burned_count
+       FROM round_submissions rs
+       JOIN player_sessions ps ON ps.id = rs.session_id
+       WHERE ps.locale = $1`,
+      [locale],
+    );
+
+    const countCol = locale === 'ru' ? 'ca.count_ru' : 'ca.count_en';
+    const labelCol = locale === 'ru' ? 'ca.canonical_ru' : 'ca.canonical_en';
+    const promptCol = locale === 'ru' ? 'q.prompt_ru' : 'q.prompt_en';
+
+    const trapRes = await this.pool.query<{ label: string; cnt: number; prompt: string }>(
+      `SELECT ${labelCol} AS label, ${countCol} AS cnt, ${promptCol} AS prompt
+       FROM canonical_answers ca
+       JOIN questions q ON q.id = ca.question_id
+       WHERE ${countCol} > 0
+       ORDER BY ${countCol} DESC
+       LIMIT 1`,
+    );
+
+    const gemRes = await this.pool.query<{ label: string; cnt: number; prompt: string }>(
+      `SELECT ${labelCol} AS label, ${countCol} AS cnt, ${promptCol} AS prompt
+       FROM canonical_answers ca
+       JOIN questions q ON q.id = ca.question_id
+       WHERE ${countCol} > 0
+       ORDER BY ${countCol} ASC, ca.id DESC
+       LIMIT 1`,
+    );
+
     const row = res.rows[0];
+    const sAgg = sessionAggRes.rows[0];
+    const subAgg = subAggRes.rows[0];
+    const totalAnswers = Number(subAgg?.total_answers ?? 0);
+    const seraphRatePct =
+      totalAnswers > 0
+        ? Math.round((Number(subAgg?.ghost_count ?? 0) / totalAnswers) * 100)
+        : 0;
+    const burnedRatePct =
+      totalAnswers > 0
+        ? Math.round((Number(subAgg?.burned_count ?? 0) / totalAnswers) * 100)
+        : 0;
+    const trapRow = trapRes.rows[0];
+    const gemRow = gemRes.rows[0];
+
     return {
       completedCount: Number(row?.completed_count ?? 0),
       avgGrace: Number(row?.avg_grace ?? 0),
       avgSin: Number(row?.avg_sin ?? 0),
       topGrace: Number(row?.top_grace ?? 0),
+      community: {
+        totalSoulsJudged: Number(sAgg?.total_souls ?? 0),
+        totalAnswersSubmitted: totalAnswers,
+        seraphRatePct,
+        burnedRatePct,
+        maxStreakRecord: Number(sAgg?.max_streak_record ?? 0),
+        mostPopularTrap: trapRow
+          ? { label: trapRow.label, count: Number(trapRow.cnt), prompt: trapRow.prompt }
+          : null,
+        rarestGem: gemRow
+          ? { label: gemRow.label, count: Number(gemRow.cnt), prompt: gemRow.prompt }
+          : null,
+      },
     };
   }
 
@@ -1271,5 +1347,201 @@ export class PostgresGameRepository implements GameRepository {
         completed: Boolean(r.completed),
       })),
     };
+  }
+
+  async getScheduleBufferMeta(todayUtc: string) {
+    await this.ensureInitialized();
+    const futureRes = await this.pool.query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM daily_sets WHERE date_utc >= $1`,
+      [todayUtc],
+    );
+    const maxRes = await this.pool.query<{ max_case: number; max_date: string | null }>(
+      `SELECT COALESCE(MAX(case_number), 0) AS max_case, MAX(date_utc) AS max_date FROM daily_sets`,
+    );
+    const recentRes = await this.pool.query<{ theme_en: string }>(
+      `SELECT theme_en FROM daily_sets ORDER BY case_number DESC LIMIT 12`,
+    );
+
+    const maxRow = maxRes.rows[0];
+    const baseDate =
+      maxRow?.max_date && maxRow.max_date > todayUtc ? maxRow.max_date : todayUtc;
+    const d = new Date(`${baseDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    const nextDateUtc = d.toISOString().slice(0, 10);
+
+    return {
+      futureSetsCount: Number(futureRes.rows[0]?.cnt ?? 0),
+      nextCaseNumber: Number(maxRow?.max_case ?? 0) + 1,
+      nextDateUtc,
+      recentThemes: recentRes.rows.map((r) => r.theme_en),
+    };
+  }
+
+  async createGeneratedDailySet(input: import('./types').GeneratedDailySetInput) {
+    await this.ensureInitialized();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const setRes = await client.query<{ id: number }>(
+        `INSERT INTO daily_sets (case_number, date_utc, theme_en, theme_ru, published)
+         VALUES ($1, $2, $3, $4, TRUE)
+         RETURNING id`,
+        [input.caseNumber, input.dateUtc, input.themeEn, input.themeRu],
+      );
+      const setId = Number(setRes.rows[0].id);
+
+      for (const q of input.questions) {
+        const qRes = await client.query<{ id: number }>(
+          `INSERT INTO questions (set_id, round_index, prompt_en, prompt_ru, hint_en, hint_ru, category_type)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING id`,
+          [setId, q.roundIndex, q.promptEn, q.promptRu, q.hintEn, q.hintRu, q.categoryType],
+        );
+        const questionId = Number(qRes.rows[0].id);
+        for (const a of q.answers) {
+          await client.query(
+            `INSERT INTO canonical_answers
+              (question_id, canonical_en, canonical_ru, synonyms_en, synonyms_ru, prior_en, prior_ru)
+             VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7)
+             ON CONFLICT (question_id, canonical_en) DO NOTHING`,
+            [
+              questionId,
+              a.canonicalEn,
+              a.canonicalRu,
+              JSON.stringify(a.synonymsEn),
+              JSON.stringify(a.synonymsRu),
+              a.priorEn,
+              a.priorRu,
+            ],
+          );
+        }
+      }
+
+      await client.query('COMMIT');
+      return {
+        id: setId,
+        caseNumber: input.caseNumber,
+        dateUtc: input.dateUtc,
+        themeEn: input.themeEn,
+        themeRu: input.themeRu,
+        published: true,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async getTopUnmatchedInputs(limit = 50, minHits = 2) {
+    await this.ensureInitialized();
+    const res = await this.pool.query<{
+      id: number;
+      question_id: number;
+      lang: Locale;
+      normalized_input: string;
+      raw_sample: string;
+      hit_count: number;
+      prompt_en: string;
+      prompt_ru: string;
+    }>(
+      `SELECT u.id, u.question_id, u.lang, u.normalized_input, u.raw_sample, u.hit_count,
+              q.prompt_en, q.prompt_ru
+       FROM unmatched_inputs u
+       JOIN questions q ON q.id = u.question_id
+       WHERE u.hit_count >= $1
+       ORDER BY u.hit_count DESC, u.last_seen_at DESC
+       LIMIT $2`,
+      [minHits, limit],
+    );
+
+    const results = [];
+    for (const r of res.rows) {
+      const cRes = await this.pool.query<{
+        id: number;
+        canonical_en: string;
+        canonical_ru: string;
+      }>(
+        `SELECT id, canonical_en, canonical_ru FROM canonical_answers WHERE question_id = $1`,
+        [r.question_id],
+      );
+      results.push({
+        id: Number(r.id),
+        questionId: Number(r.question_id),
+        lang: r.lang,
+        normalizedInput: r.normalized_input,
+        rawSample: r.raw_sample,
+        hitCount: Number(r.hit_count),
+        promptEn: r.prompt_en,
+        promptRu: r.prompt_ru,
+        existingCanonicals: cRes.rows.map((c) => ({
+          id: Number(c.id),
+          canonicalEn: c.canonical_en,
+          canonicalRu: c.canonical_ru,
+        })),
+      });
+    }
+    return results;
+  }
+
+  async applyCurationActions(actions: import('./types').CurationAction[]) {
+    await this.ensureInitialized();
+    let synonymsAdded = 0;
+    let answersCreated = 0;
+    let rejected = 0;
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const act of actions) {
+        if (act.type === 'add_synonym') {
+          const col = act.lang === 'ru' ? 'synonyms_ru' : 'synonyms_en';
+          const res = await client.query<{ syns: string[] }>(
+            `SELECT ${col} AS syns FROM canonical_answers WHERE id = $1`,
+            [act.canonicalAnswerId],
+          );
+          const list = res.rows[0]?.syns ?? [];
+          if (!list.some((s) => s.toLowerCase() === act.synonym.toLowerCase())) {
+            list.push(act.synonym);
+            await client.query(
+              `UPDATE canonical_answers SET ${col} = $1::jsonb WHERE id = $2`,
+              [JSON.stringify(list), act.canonicalAnswerId],
+            );
+            synonymsAdded += 1;
+          }
+          await client.query(`DELETE FROM unmatched_inputs WHERE id = $1`, [act.unmatchedId]);
+        } else if (act.type === 'create_answer') {
+          await client.query(
+            `INSERT INTO canonical_answers
+              (question_id, canonical_en, canonical_ru, synonyms_en, synonyms_ru, prior_en, prior_ru)
+             VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7)
+             ON CONFLICT (question_id, canonical_en) DO NOTHING`,
+            [
+              act.questionId,
+              act.canonicalEn,
+              act.canonicalRu,
+              JSON.stringify(act.synonymsEn),
+              JSON.stringify(act.synonymsRu),
+              act.priorEn,
+              act.priorRu,
+            ],
+          );
+          answersCreated += 1;
+          await client.query(`DELETE FROM unmatched_inputs WHERE id = $1`, [act.unmatchedId]);
+        } else if (act.type === 'reject') {
+          await client.query(`DELETE FROM unmatched_inputs WHERE id = $1`, [act.unmatchedId]);
+          rejected += 1;
+        }
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    return { synonymsAdded, answersCreated, rejected };
   }
 }

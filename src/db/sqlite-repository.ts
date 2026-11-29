@@ -831,7 +831,7 @@ export class SqliteGameRepository implements GameRepository {
   async getGlobalDailyStats(
     setId: number,
     locale: Locale,
-  ): Promise<{ completedCount: number; avgGrace: number; avgSin: number; topGrace: number }> {
+  ): Promise<import('./types').GlobalDailyStats> {
     await this.ensureInitialized();
     const db = this.getDb();
     const row = db
@@ -851,11 +851,86 @@ export class SqliteGameRepository implements GameRepository {
       top_grace: number;
     };
 
+    const sessionAgg = db
+      .prepare(
+        `SELECT
+          COUNT(*) AS total_souls,
+          COALESCE(MAX(max_streak), 0) AS max_streak_record
+         FROM player_sessions
+         WHERE locale = ? AND completed_at IS NOT NULL`,
+      )
+      .get(locale) as { total_souls: number; max_streak_record: number };
+
+    const subAgg = db
+      .prepare(
+        `SELECT
+          COUNT(*) AS total_answers,
+          SUM(CASE WHEN rs.tier = 'GHOST' THEN 1 ELSE 0 END) AS ghost_count,
+          SUM(CASE WHEN rs.tier = 'BURNED' THEN 1 ELSE 0 END) AS burned_count
+         FROM round_submissions rs
+         JOIN player_sessions ps ON ps.id = rs.session_id
+         WHERE ps.locale = ?`,
+      )
+      .get(locale) as {
+      total_answers: number;
+      ghost_count: number | null;
+      burned_count: number | null;
+    };
+
+    const countCol = locale === 'ru' ? 'ca.count_ru' : 'ca.count_en';
+    const labelCol = locale === 'ru' ? 'ca.canonical_ru' : 'ca.canonical_en';
+    const promptCol = locale === 'ru' ? 'q.prompt_ru' : 'q.prompt_en';
+
+    const trapRow = db
+      .prepare(
+        `SELECT ${labelCol} AS label, ${countCol} AS cnt, ${promptCol} AS prompt
+         FROM canonical_answers ca
+         JOIN questions q ON q.id = ca.question_id
+         WHERE ${countCol} > 0
+         ORDER BY ${countCol} DESC
+         LIMIT 1`,
+      )
+      .get() as { label: string; cnt: number; prompt: string } | undefined;
+
+    const gemRow = db
+      .prepare(
+        `SELECT ${labelCol} AS label, ${countCol} AS cnt, ${promptCol} AS prompt
+         FROM canonical_answers ca
+         JOIN questions q ON q.id = ca.question_id
+         WHERE ${countCol} > 0
+         ORDER BY ${countCol} ASC, ca.id DESC
+         LIMIT 1`,
+      )
+      .get() as { label: string; cnt: number; prompt: string } | undefined;
+
+    const totalAnswers = Number(subAgg.total_answers ?? 0);
+    const seraphRatePct =
+      totalAnswers > 0
+        ? Math.round((Number(subAgg.ghost_count ?? 0) / totalAnswers) * 100)
+        : 0;
+    const burnedRatePct =
+      totalAnswers > 0
+        ? Math.round((Number(subAgg.burned_count ?? 0) / totalAnswers) * 100)
+        : 0;
+
     return {
       completedCount: Number(row.completed_count ?? 0),
       avgGrace: Number(row.avg_grace ?? 0),
       avgSin: Number(row.avg_sin ?? 0),
       topGrace: Number(row.top_grace ?? 0),
+      community: {
+        totalSoulsJudged: Number(sessionAgg.total_souls ?? 0),
+        totalAnswersSubmitted: totalAnswers,
+        seraphRatePct,
+        burnedRatePct,
+        maxStreakRecord: Number(sessionAgg.max_streak_record ?? 0),
+        mostPopularTrap: trapRow
+          ? { label: trapRow.label, count: Number(trapRow.cnt), prompt: trapRow.prompt }
+          : null,
+        rarestGem: gemRow
+          ? { label: gemRow.label, count: Number(gemRow.cnt), prompt: gemRow.prompt }
+          : null,
+      },
     };
   }
 
@@ -1315,5 +1390,205 @@ export class SqliteGameRepository implements GameRepository {
         completed: Boolean(r.completed),
       })),
     };
+  }
+
+  async getScheduleBufferMeta(todayUtc: string) {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const futureRow = db
+      .prepare(`SELECT COUNT(*) AS cnt FROM daily_sets WHERE date_utc >= ?`)
+      .get(todayUtc) as { cnt: number };
+    const maxRow = db
+      .prepare(
+        `SELECT COALESCE(MAX(case_number), 0) AS max_case, MAX(date_utc) AS max_date FROM daily_sets`,
+      )
+      .get() as { max_case: number; max_date: string | null };
+    const recentRows = db
+      .prepare(`SELECT theme_en FROM daily_sets ORDER BY case_number DESC LIMIT 12`)
+      .all() as Array<{ theme_en: string }>;
+
+    const baseDate =
+      maxRow.max_date && maxRow.max_date > todayUtc ? maxRow.max_date : todayUtc;
+    const d = new Date(`${baseDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    const nextDateUtc = d.toISOString().slice(0, 10);
+
+    return {
+      futureSetsCount: Number(futureRow.cnt ?? 0),
+      nextCaseNumber: Number(maxRow.max_case ?? 0) + 1,
+      nextDateUtc,
+      recentThemes: recentRows.map((r) => r.theme_en),
+    };
+  }
+
+  async createGeneratedDailySet(input: import('./types').GeneratedDailySetInput) {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.exec('BEGIN');
+    try {
+      const insertSet = db
+        .prepare(
+          `INSERT INTO daily_sets (case_number, date_utc, theme_en, theme_ru, published)
+           VALUES (?, ?, ?, ?, 1)`,
+        )
+        .run(input.caseNumber, input.dateUtc, input.themeEn, input.themeRu);
+      const setId = Number(insertSet.lastInsertRowid);
+
+      const insertQ = db.prepare(
+        `INSERT INTO questions (set_id, round_index, prompt_en, prompt_ru, hint_en, hint_ru, category_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const insertAns = db.prepare(
+        `INSERT INTO canonical_answers
+          (question_id, canonical_en, canonical_ru, synonyms_en, synonyms_ru, prior_en, prior_ru)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+
+      for (const q of input.questions) {
+        const qRes = insertQ.run(
+          setId,
+          q.roundIndex,
+          q.promptEn,
+          q.promptRu,
+          q.hintEn,
+          q.hintRu,
+          q.categoryType,
+        );
+        const questionId = Number(qRes.lastInsertRowid);
+        for (const a of q.answers) {
+          insertAns.run(
+            questionId,
+            a.canonicalEn,
+            a.canonicalRu,
+            JSON.stringify(a.synonymsEn),
+            JSON.stringify(a.synonymsRu),
+            a.priorEn,
+            a.priorRu,
+          );
+        }
+      }
+
+      db.exec('COMMIT');
+      return {
+        id: setId,
+        caseNumber: input.caseNumber,
+        dateUtc: input.dateUtc,
+        themeEn: input.themeEn,
+        themeRu: input.themeRu,
+        published: true,
+      };
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  async getTopUnmatchedInputs(limit = 50, minHits = 2) {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const rows = db
+      .prepare(
+        `SELECT u.id, u.question_id, u.lang, u.normalized_input, u.raw_sample, u.hit_count,
+                q.prompt_en, q.prompt_ru
+         FROM unmatched_inputs u
+         JOIN questions q ON q.id = u.question_id
+         WHERE u.hit_count >= ?
+         ORDER BY u.hit_count DESC, u.last_seen_at DESC
+         LIMIT ?`,
+      )
+      .all(minHits, limit) as Array<{
+      id: number;
+      question_id: number;
+      lang: Locale;
+      normalized_input: string;
+      raw_sample: string;
+      hit_count: number;
+      prompt_en: string;
+      prompt_ru: string;
+    }>;
+
+    const getCanonicals = db.prepare(
+      `SELECT id, canonical_en, canonical_ru FROM canonical_answers WHERE question_id = ?`,
+    );
+
+    return rows.map((r) => {
+      const canonicals = getCanonicals.all(r.question_id) as Array<{
+        id: number;
+        canonical_en: string;
+        canonical_ru: string;
+      }>;
+      return {
+        id: r.id,
+        questionId: r.question_id,
+        lang: r.lang,
+        normalizedInput: r.normalized_input,
+        rawSample: r.raw_sample,
+        hitCount: r.hit_count,
+        promptEn: r.prompt_en,
+        promptRu: r.prompt_ru,
+        existingCanonicals: canonicals.map((c) => ({
+          id: c.id,
+          canonicalEn: c.canonical_en,
+          canonicalRu: c.canonical_ru,
+        })),
+      };
+    });
+  }
+
+  async applyCurationActions(actions: import('./types').CurationAction[]) {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    let synonymsAdded = 0;
+    let answersCreated = 0;
+    let rejected = 0;
+
+    db.exec('BEGIN');
+    try {
+      for (const act of actions) {
+        if (act.type === 'add_synonym') {
+          const col = act.lang === 'ru' ? 'synonyms_ru' : 'synonyms_en';
+          const row = db
+            .prepare(`SELECT ${col} AS syns FROM canonical_answers WHERE id = ?`)
+            .get(act.canonicalAnswerId) as { syns: string } | undefined;
+          if (row) {
+            const list = JSON.parse(row.syns || '[]') as string[];
+            if (!list.some((s) => s.toLowerCase() === act.synonym.toLowerCase())) {
+              list.push(act.synonym);
+              db.prepare(`UPDATE canonical_answers SET ${col} = ? WHERE id = ?`).run(
+                JSON.stringify(list),
+                act.canonicalAnswerId,
+              );
+              synonymsAdded += 1;
+            }
+          }
+          db.prepare(`DELETE FROM unmatched_inputs WHERE id = ?`).run(act.unmatchedId);
+        } else if (act.type === 'create_answer') {
+          db.prepare(
+            `INSERT OR IGNORE INTO canonical_answers
+              (question_id, canonical_en, canonical_ru, synonyms_en, synonyms_ru, prior_en, prior_ru)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          ).run(
+            act.questionId,
+            act.canonicalEn,
+            act.canonicalRu,
+            JSON.stringify(act.synonymsEn),
+            JSON.stringify(act.synonymsRu),
+            act.priorEn,
+            act.priorRu,
+          );
+          answersCreated += 1;
+          db.prepare(`DELETE FROM unmatched_inputs WHERE id = ?`).run(act.unmatchedId);
+        } else if (act.type === 'reject') {
+          db.prepare(`DELETE FROM unmatched_inputs WHERE id = ?`).run(act.unmatchedId);
+          rejected += 1;
+        }
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+
+    return { synonymsAdded, answersCreated, rejected };
   }
 }

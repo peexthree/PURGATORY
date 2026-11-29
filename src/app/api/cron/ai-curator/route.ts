@@ -1,0 +1,89 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getGameRepository } from '@/db';
+import {
+  curateUnmatchedWithGemini,
+  generateNextDailySetWithGemini,
+} from '@/lib/gemini-curator';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+function isAuthorized(req: NextRequest): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    return process.env.NODE_ENV !== 'production';
+  }
+  const authHeader = req.headers.get('authorization');
+  if (authHeader === `Bearer ${secret}`) return true;
+  const querySecret = req.nextUrl.searchParams.get('secret');
+  return querySecret === secret;
+}
+
+export async function GET(req: NextRequest) {
+  if (!isAuthorized(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) {
+    return NextResponse.json(
+      { ok: false, skipped: true, reason: 'GEMINI_API_KEY is not set' },
+      { status: 200 },
+    );
+  }
+
+  const repo = getGameRepository();
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const summary: {
+    generatedCase: number | null;
+    generatedDateUtc: string | null;
+    curated: { synonymsAdded: number; answersCreated: number; rejected: number } | null;
+    apiCallsUsed: number;
+    errors: string[];
+  } = {
+    generatedCase: null,
+    generatedDateUtc: null,
+    curated: null,
+    apiCallsUsed: 0,
+    errors: [],
+  };
+
+  // 1. Pre-generate 1 future daily trial if fewer than 3 future days are buffered (1 API call)
+  try {
+    const meta = await repo.getScheduleBufferMeta(todayUtc);
+    if (meta.futureSetsCount < 3) {
+      const generated = await generateNextDailySetWithGemini({
+        caseNumber: meta.nextCaseNumber,
+        dateUtc: meta.nextDateUtc,
+        recentThemes: meta.recentThemes,
+      });
+      summary.apiCallsUsed += 1;
+      const created = await repo.createGeneratedDailySet(generated);
+      summary.generatedCase = created.caseNumber;
+      summary.generatedDateUtc = created.dateUtc;
+    }
+  } catch (err) {
+    summary.errors.push(
+      `generate: ${err instanceof Error ? err.message : 'Unknown error'}`,
+    );
+  }
+
+  // 2. Batch-curate up to 50 unmatched user inputs in 1 API call
+  try {
+    const unmatched = await repo.getTopUnmatchedInputs(50, 2);
+    if (unmatched.length > 0) {
+      const actions = await curateUnmatchedWithGemini(unmatched);
+      summary.apiCallsUsed += 1;
+      if (actions.length > 0) {
+        summary.curated = await repo.applyCurationActions(actions);
+      } else {
+        summary.curated = { synonymsAdded: 0, answersCreated: 0, rejected: 0 };
+      }
+    }
+  } catch (err) {
+    summary.errors.push(
+      `curate: ${err instanceof Error ? err.message : 'Unknown error'}`,
+    );
+  }
+
+  return NextResponse.json({ ok: summary.errors.length === 0, ...summary });
+}

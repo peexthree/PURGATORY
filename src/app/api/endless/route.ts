@@ -67,13 +67,19 @@ export async function POST(request: NextRequest) {
       streakBefore?: number;
       currentThreatLevel?: number;
       confirmedAnswerId?: number | null;
+      blitzFastBonus?: boolean;
+      blitzTimedOut?: boolean;
     };
 
     const anonId = (body.anonId ?? '').trim();
     const questionId = Number(body.questionId);
     const roundNumber = Math.max(1, Number(body.roundNumber ?? 1));
     const locale: Locale = body.locale === 'ru' ? 'ru' : 'en';
-    const rawInput = (body.rawInput ?? '').trim().slice(0, 120);
+    const blitzTimedOut = Boolean(body.blitzTimedOut);
+    const blitzFastBonus = !blitzTimedOut && Boolean(body.blitzFastBonus);
+    const rawInput = blitzTimedOut
+      ? '[BLITZ_TIMEOUT]'
+      : (body.rawInput ?? '').trim().slice(0, 120);
     const streakBefore = Math.max(0, Number(body.streakBefore ?? 0));
     const currentThreatLevel = Math.max(
       0,
@@ -114,9 +120,11 @@ export async function POST(request: NextRequest) {
     }
 
     const answers = await repo.getCanonicalAnswers(question.id);
-    const match = matchAnswer(rawInput, answers, locale, { confirmedAnswerId });
+    const match = blitzTimedOut
+      ? ({ status: 'unmatched' } as const)
+      : matchAnswer(rawInput, answers, locale, { confirmedAnswerId });
 
-    if (match.status === 'confirm') {
+    if (!blitzTimedOut && match.status === 'confirm') {
       return NextResponse.json({
         status: 'confirm',
         suggestions: match.suggestions,
@@ -143,7 +151,7 @@ export async function POST(request: NextRequest) {
         nextTotalAttempts,
         prior,
       );
-    } else {
+    } else if (!blitzTimedOut) {
       await repo.recordUnmatchedInput(
         question.id,
         locale,
@@ -157,6 +165,7 @@ export async function POST(request: NextRequest) {
       streakBeforeRound: streakBefore,
       overdriveUsed: false,
       currentThreatLevel,
+      blitzFastBonus,
     });
 
     const { topTraps, rarestGem } = buildCrowdBreakdown(
@@ -192,6 +201,7 @@ export async function POST(request: NextRequest) {
         totalCrowdPool: nextTotalAttempts + BAYESIAN_ALPHA,
         purityHalo: evaluation.purityHalo,
         redemptionBonus: evaluation.redemptionBonus,
+        blitzBonus: evaluation.blitzBonus,
       },
       newStreak: evaluation.newStreak,
     });

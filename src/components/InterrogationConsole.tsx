@@ -76,10 +76,6 @@ export function InterrogationConsole({
 }: InterrogationConsoleProps) {
   const [inputValue, setInputValue] = useState('');
   const [showHint, setShowHint] = useState(false);
-  const [blitzEnabled, setBlitzEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem('purgatory_blitz') === '1';
-  });
   const [blitzSeconds, setBlitzSeconds] = useState(30);
   const blitzTimeoutFiredRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -92,37 +88,22 @@ export function InterrogationConsole({
   }, [roundIndex]);
 
   useEffect(() => {
-    if (!blitzEnabled || submitting) return;
+    if (submitting) return;
     const id = window.setInterval(() => {
       setBlitzSeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [blitzEnabled, submitting, roundIndex]);
+  }, [submitting, roundIndex]);
 
   useEffect(() => {
-    if (
-      blitzEnabled &&
-      blitzSeconds === 0 &&
-      !submitting &&
-      !blitzTimeoutFiredRef.current
-    ) {
+    if (blitzSeconds === 0 && !submitting && !blitzTimeoutFiredRef.current) {
       blitzTimeoutFiredRef.current = true;
       void onSubmitAnswer('__BLITZ_TIMEOUT__', null, {
         blitzTimedOut: true,
         blitzUsed: true,
       });
     }
-  }, [blitzEnabled, blitzSeconds, submitting, onSubmitAnswer]);
-
-  const toggleBlitz = () => {
-    const next = !blitzEnabled;
-    setBlitzEnabled(next);
-    setBlitzSeconds(30);
-    blitzTimeoutFiredRef.current = false;
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('purgatory_blitz', next ? '1' : '0');
-    }
-  };
+  }, [blitzSeconds, submitting, onSubmitAnswer]);
 
   const categoryLabel = copy.categories[categoryType] ?? categoryType.toUpperCase();
 
@@ -131,8 +112,8 @@ export function InterrogationConsole({
     const trimmed = inputValue.trim();
     if (!trimmed || submitting) return;
     await onSubmitAnswer(trimmed, null, {
-      blitzFastBonus: blitzEnabled && blitzSeconds >= 20,
-      blitzUsed: blitzEnabled,
+      blitzFastBonus: blitzSeconds >= 20,
+      blitzUsed: true,
     });
   };
 
@@ -175,36 +156,30 @@ export function InterrogationConsole({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={toggleBlitz}
+          <div
             data-tip={
               locale === 'ru'
                 ? 'Блиц 30с: ответ <10с даёт +15% Благодати; 0с = Пекло!'
                 : 'Blitz 30s: <10s earns +15% Grace; 0s = Inferno!'
             }
-            aria-pressed={blitzEnabled}
+            aria-label={
+              locale === 'ru'
+                ? `Таймер блица: ${blitzSeconds} секунд`
+                : `Blitz timer: ${blitzSeconds} seconds`
+            }
             className={`pg-tip font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
-              blitzEnabled
-                ? blitzSeconds <= 8
-                  ? 'bg-[#fb4d58] text-[#fdf8ef]'
-                  : blitzSeconds >= 20
-                    ? 'bg-[#67e8f9] text-[#140c24]'
-                    : 'bg-[#fcd34d] text-[#140c24]'
-                : 'bg-[#241b44] text-[#c2b8de] hover:border-[#fcd34d] hover:text-[#fdf8ef]'
+              blitzSeconds <= 8
+                ? 'animate-pulse bg-[#fb4d58] text-[#fdf8ef]'
+                : blitzSeconds >= 20
+                  ? 'bg-[#67e8f9] text-[#140c24]'
+                  : 'bg-[#fcd34d] text-[#140c24]'
             }`}
           >
             <span>⚡</span>
-            <span>
-              {blitzEnabled
-                ? blitzSeconds >= 20
-                  ? `${blitzSeconds}s (+15%)`
-                  : `${blitzSeconds}s`
-                : locale === 'ru'
-                  ? 'Блиц'
-                  : 'Blitz'}
+            <span className="tabular-nums">
+              {blitzSeconds >= 20 ? `${blitzSeconds}s (+15%)` : `${blitzSeconds}s`}
             </span>
-          </button>
+          </div>
 
           {hint ? (
             <button
@@ -226,16 +201,14 @@ export function InterrogationConsole({
         </div>
       </div>
 
-      {blitzEnabled ? (
-        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full border border-[#140c24] bg-[#1b1433]">
-          <div
-            className={`h-full transition-all duration-1000 ease-linear ${
-              blitzSeconds <= 8 ? 'bg-[#fb4d58]' : 'bg-[#fcd34d]'
-            }`}
-            style={{ width: `${(blitzSeconds / 30) * 100}%` }}
-          />
-        </div>
-      ) : null}
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full border border-[#140c24] bg-[#1b1433]">
+        <div
+          className={`h-full transition-all duration-1000 ease-linear ${
+            blitzSeconds <= 8 ? 'bg-[#fb4d58]' : blitzSeconds >= 20 ? 'bg-[#67e8f9]' : 'bg-[#fcd34d]'
+          }`}
+          style={{ width: `${(blitzSeconds / 30) * 100}%` }}
+        />
+      </div>
 
       {/* Prompt */}
       <h2 className="mt-2 text-base leading-snug font-bold tracking-tight text-[#fdf8ef] sm:mt-4 sm:text-2xl">
@@ -427,7 +400,12 @@ export function InterrogationConsole({
                 key={item.answerId}
                 type="button"
                 disabled={submitting}
-                onClick={() => onSubmitAnswer(inputValue.trim(), item.answerId)}
+                onClick={() =>
+                  onSubmitAnswer(inputValue.trim(), item.answerId, {
+                    blitzFastBonus: blitzSeconds >= 20,
+                    blitzUsed: true,
+                  })
+                }
                 className="tap-target font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-sm font-bold text-[#140c24] shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff]"
               >
                 {copy.confirmBtn}: {item.label}

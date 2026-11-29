@@ -6,6 +6,7 @@ import type {
   AccountProfileSummary,
   AgentRank,
   DailySet,
+  GlobalDailyStats,
   InterceptHint,
   Locale,
   PlayerSession,
@@ -33,9 +34,12 @@ import {
   unlockAchievements,
   type LocalProfile,
 } from '@/lib/storage';
+import { ArrowLeft, BarChart3, Flame, Play, Trophy, Users } from 'lucide-react';
 import { AftermathDossier } from './AftermathDossier';
+import { CollapsibleWindow } from './CollapsibleWindow';
 import { DossierDialog } from './DossierDialog';
 import { FinalDossierReport } from './FinalDossierReport';
+import { GlobalInsightsDashboard } from './GlobalInsightsDashboard';
 import { InterrogationConsole } from './InterrogationConsole';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { PurgatoryRealmBar } from './PurgatoryRealmBar';
@@ -152,12 +156,10 @@ export function RedactedGame() {
     avatarUrl: string | null;
   } | null>(null);
   const [authAvailable, setAuthAvailable] = useState(false);
-  const [globalStats, setGlobalStats] = useState<{
-    completedCount: number;
-    avgGrace: number;
-    avgSin: number;
-    topGrace: number;
-  } | null>(null);
+  const [globalStats, setGlobalStats] = useState<GlobalDailyStats | null>(null);
+  const [inTrial, setInTrial] = useState(false);
+  const [leaderboardWindowOpen, setLeaderboardWindowOpen] = useState(false);
+  const [insightsWindowOpen, setInsightsWindowOpen] = useState(false);
   const [statsTab, setStatsTab] = useState<'leaderboard' | 'stats'>('leaderboard');
   const [roomOpen, setRoomOpen] = useState(false);
   const [activeRoom, setActiveRoom] = useState<RoomState | null>(null);
@@ -192,6 +194,7 @@ export function RedactedGame() {
     }
     if (Number.isFinite(duelParam) && duelParam >= 0 && params.has('duel')) {
       setDuelTarget(Math.round(duelParam));
+      setInTrial(true);
       void fetch('/api/telemetry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -325,18 +328,18 @@ export function RedactedGame() {
   }, [profileOpen, profile?.anonId, authUser?.userId, authUser?.displayName]);
 
   useEffect(() => {
-    if (!statsOpen || !data?.dailySet.id) return;
+    if (!data?.dailySet.id) return;
     let cancelled = false;
     fetch(`/api/stats?setId=${data.dailySet.id}&locale=${profile?.locale ?? 'en'}`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
+      .then((json: GlobalDailyStats | null) => {
         if (!cancelled && json) setGlobalStats(json);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [statsOpen, data?.dailySet.id, profile?.locale]);
+  }, [statsOpen, insightsWindowOpen, data?.dailySet.id, profile?.locale]);
 
   const locale: Locale = profile?.locale ?? 'en';
   const copy = UI_COPY[locale];
@@ -486,6 +489,7 @@ export function RedactedGame() {
         if (prevRoomStatusRef.current === 'waiting' && next.status === 'started') {
           setSelectedCaseNumber(next.caseNumber);
           setRoomOpen(false);
+          setInTrial(true);
         }
         prevRoomStatusRef.current = next.status;
         setActiveRoom(next);
@@ -793,6 +797,7 @@ export function RedactedGame() {
   const handleEndlessSubmit = async (
     rawInput: string,
     confirmedAnswerId?: number | null,
+    options?: { blitzFastBonus?: boolean; blitzTimedOut?: boolean; blitzUsed?: boolean },
   ) => {
     if (!profile || !endlessQuestion || submitting) return;
     setSubmitting(true);
@@ -810,6 +815,8 @@ export function RedactedGame() {
           streakBefore: endlessStreak,
           currentThreatLevel: endlessSin,
           confirmedAnswerId: confirmedAnswerId ?? null,
+          blitzFastBonus: Boolean(options?.blitzFastBonus),
+          blitzTimedOut: Boolean(options?.blitzTimedOut),
         }),
       });
       const json = await res.json();
@@ -1378,8 +1385,224 @@ export function RedactedGame() {
               />
             )}
           </div>
+        ) : data && !inTrial ? (
+          <div className="space-y-3 sm:space-y-4">
+            {/* Compact Daily Case Banner */}
+            <section className="cel-card rounded-2xl p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`font-mono-tech rounded-lg border-2 border-[#140c24] px-2.5 py-0.5 text-[11px] font-extrabold uppercase shadow-[0_2px_0_#140c24] ${
+                      data.dailySet.isTodayDaily
+                        ? 'bg-[#fcd34d] text-[#140c24]'
+                        : 'bg-[#67e8f9] text-[#140c24]'
+                    }`}
+                  >
+                    {data.dailySet.isTodayDaily ? copy.dailyBadge : copy.archiveBadge} #
+                    {String(data.dailySet.caseNumber).padStart(3, '0')}
+                  </span>
+                  <span className="font-mono-tech rounded-lg border border-[#67e8f9]/50 bg-[#0e2433]/80 px-2 py-0.5 text-[10px] font-bold text-[#67e8f9] uppercase">
+                    ⚡ {locale === 'ru' ? 'Блиц 30с' : 'Blitz 30s'}
+                  </span>
+                </div>
+                <span className="font-mono-tech text-[11px] font-bold text-[#c2b8de]">
+                  {data.submissions.length}/7 {locale === 'ru' ? 'раундов' : 'rounds'}
+                </span>
+              </div>
+
+              <h2 className="mt-2.5 text-lg font-extrabold tracking-tight text-[#fdf8ef] sm:text-2xl">
+                {locale === 'ru' ? data.dailySet.themeRu : data.dailySet.themeEn}
+              </h2>
+
+              {/* 3 Main Big Menu Buttons */}
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.click(muted);
+                    setInTrial(true);
+                  }}
+                  className="pg-trigger tap-target flex items-center justify-center gap-2.5 rounded-2xl border-2 border-[#140c24] bg-[#fcd34d] px-5 py-4 text-left text-[#140c24] shadow-[0_4px_0_#140c24] transition-transform hover:-translate-y-0.5 hover:bg-[#fde073] active:translate-y-0 sm:flex-col sm:py-5 sm:text-center"
+                >
+                  <Play className="h-6 w-6 shrink-0 fill-current" />
+                  <div>
+                    <div className="font-mono-tech text-sm font-extrabold tracking-[0.06em] uppercase sm:text-base">
+                      {isCompleted
+                        ? locale === 'ru'
+                          ? 'Итоги суда'
+                          : 'Trial Verdict'
+                        : data.submissions.length > 0
+                          ? locale === 'ru'
+                            ? 'Продолжить суд'
+                            : 'Continue Trial'
+                          : locale === 'ru'
+                            ? 'Начать суд'
+                            : 'Start Trial'}
+                    </div>
+                    <div className="font-mono-tech text-[10px] font-bold opacity-80">
+                      {locale === 'ru' ? '7 испытаний · Блиц' : '7 trials · Blitz'}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.click(muted);
+                    setArchiveOpen(true);
+                  }}
+                  className="pg-trigger tap-target flex items-center justify-center gap-2.5 rounded-2xl border-2 border-[#140c24] bg-[#241b44] px-5 py-4 text-left text-[#fdf8ef] shadow-[0_4px_0_#140c24] transition-transform hover:-translate-y-0.5 hover:border-[#67e8f9] hover:bg-[#2f2356] active:translate-y-0 sm:flex-col sm:py-5 sm:text-center"
+                >
+                  <BookOfFatesIcon size={28} />
+                  <div>
+                    <div className="font-mono-tech text-sm font-extrabold tracking-[0.06em] uppercase sm:text-base">
+                      {locale === 'ru' ? 'Архив' : 'Archive'}
+                    </div>
+                    <div className="font-mono-tech text-[10px] text-[#c2b8de]">
+                      {data.availableCases.length}{' '}
+                      {locale === 'ru' ? 'дел доступно' : 'cases available'}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleStartEndless}
+                  className="pg-trigger tap-target flex items-center justify-center gap-2.5 rounded-2xl border-2 border-[#140c24] bg-[#361529] px-5 py-4 text-left text-[#fdf8ef] shadow-[0_4px_0_#140c24] transition-transform hover:-translate-y-0.5 hover:border-[#fb4d58] hover:bg-[#491b37] active:translate-y-0 sm:flex-col sm:py-5 sm:text-center"
+                >
+                  <Flame className="h-6 w-6 shrink-0 text-[#fb4d58]" />
+                  <div>
+                    <div className="font-mono-tech text-sm font-extrabold tracking-[0.06em] uppercase sm:text-base">
+                      {locale === 'ru' ? 'Выживание' : 'Survival'}
+                    </div>
+                    <div className="font-mono-tech text-[10px] text-[#fda4af]">
+                      {profile && profile.endlessBestRounds > 0
+                        ? locale === 'ru'
+                          ? `Рекорд: ${profile.endlessBestRounds} р.`
+                          : `Best: ${profile.endlessBestRounds} rds`
+                        : locale === 'ru'
+                          ? 'Бесконечный блиц'
+                          : 'Endless blitz'}
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </section>
+
+            {/* Collapsible Leaderboard Window */}
+            <CollapsibleWindow
+              title={locale === 'ru' ? 'Лидерборд' : 'Leaderboard'}
+              badge={
+                globalStats
+                  ? `${globalStats.completedCount} ${locale === 'ru' ? 'игр.' : 'runs'}`
+                  : undefined
+              }
+              icon={<Trophy className="h-4 w-4 text-[#fcd34d]" />}
+              open={leaderboardWindowOpen}
+              onToggle={setLeaderboardWindowOpen}
+            >
+              <LeaderboardPanel
+                setId={data.dailySet.id}
+                caseNumber={data.dailySet.caseNumber}
+                locale={locale}
+                anonId={profile?.anonId ?? null}
+                open={leaderboardWindowOpen}
+              />
+            </CollapsibleWindow>
+
+            {/* Collapsible Global Insights Dashboard Window */}
+            <CollapsibleWindow
+              title={
+                locale === 'ru'
+                  ? 'Дашборд интересностей'
+                  : 'Global Insights Dashboard'
+              }
+              badge={
+                globalStats?.community
+                  ? `${globalStats.community.totalSoulsJudged} ${locale === 'ru' ? 'душ' : 'souls'} · ${globalStats.community.seraphRatePct}% ★`
+                  : undefined
+              }
+              icon={<BarChart3 className="h-4 w-4 text-[#67e8f9]" />}
+              open={insightsWindowOpen}
+              onToggle={setInsightsWindowOpen}
+            >
+              <GlobalInsightsDashboard
+                stats={globalStats}
+                caseNumber={data.dailySet.caseNumber}
+                locale={locale}
+              />
+            </CollapsibleWindow>
+
+            {/* Collapsible Rooms & Profile Window */}
+            <CollapsibleWindow
+              title={
+                locale === 'ru'
+                  ? 'Комнаты, профиль и правила'
+                  : 'Rooms, Profile & Rules'
+              }
+              badge={
+                profile
+                  ? `${locale === 'ru' ? 'Серия' : 'Streak'}: ${profile.currentStreak} · ${locale === 'ru' ? 'Игр' : 'Runs'}: ${profile.history.length}`
+                  : undefined
+              }
+              icon={<Users className="h-4 w-4 text-[#a7f3d0]" />}
+              defaultOpen={false}
+            >
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomError(null);
+                    setRoomOpen(true);
+                  }}
+                  className="cel-subcard flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 font-mono-tech text-xs font-bold text-[#67e8f9] uppercase transition-colors hover:border-[#67e8f9]"
+                >
+                  <RoomSoulsIcon size={20} />
+                  <span>{locale === 'ru' ? 'Комнаты с друзьями' : 'Private Rooms'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFx.click(muted);
+                    setProfileSaved(false);
+                    setProfileOpen(true);
+                  }}
+                  className="cel-subcard flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 font-mono-tech text-xs font-bold text-[#fcd34d] uppercase transition-colors hover:border-[#fcd34d]"
+                >
+                  <span>{locale === 'ru' ? 'Профиль и достижения' : 'Profile & Badges'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRulesOpen(true)}
+                  className="cel-subcard flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 font-mono-tech text-xs font-bold text-[#c2b8de] uppercase transition-colors hover:border-[#fcd34d] hover:text-[#fdf8ef]"
+                >
+                  <ScrollGuideIcon size={20} />
+                  <span>{locale === 'ru' ? 'Правила суда' : 'How to Play'}</span>
+                </button>
+              </div>
+            </CollapsibleWindow>
+          </div>
         ) : data ? (
           <>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundFx.click(muted);
+                  setInTrial(false);
+                }}
+                className="font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3 py-1.5 text-xs font-bold text-[#fdf8ef] uppercase shadow-[0_2px_0_#140c24] transition-colors hover:border-[#fcd34d]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{locale === 'ru' ? 'Меню' : 'Menu'}</span>
+              </button>
+              <span className="font-mono-tech text-[11px] font-bold text-[#c2b8de] uppercase">
+                {locale === 'ru'
+                  ? `Суд #${String(data.dailySet.caseNumber).padStart(3, '0')}`
+                  : `Trial #${String(data.dailySet.caseNumber).padStart(3, '0')}`}
+              </span>
+            </div>
+
             {duelTarget !== null && !isCompleted ? (
               <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#140c24] bg-[#162942]/85 px-3.5 py-2 text-xs text-[#67e8f9] shadow-[0_3px_0_#140c24] backdrop-blur-sm">
                 <span className="font-mono-tech font-extrabold tracking-[0.1em] uppercase">
@@ -2058,6 +2281,8 @@ export function RedactedGame() {
                     soundFx.click(muted);
                     setSelectedCaseNumber(c.isTodayDaily ? null : c.caseNumber);
                     setArchiveOpen(false);
+                    setEndlessActive(false);
+                    setInTrial(true);
                   }}
                   className={`tap-target flex w-full items-center justify-between rounded-xl border-2 px-4 py-3 text-left transition-colors ${
                     isSelected
