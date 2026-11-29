@@ -1282,13 +1282,13 @@ export function RedactedGame() {
             <BrandScalesIcon size={38} />
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
-              <h1 className="font-mono-tech truncate text-sm font-extrabold tracking-[0.08em] text-[#fdf8ef] uppercase drop-shadow-[0_2px_0_#140c24] sm:text-base">
-                {copy.brandPrimary}
-              </h1>
+            <h1 className="font-mono-tech whitespace-nowrap text-sm font-extrabold tracking-[0.08em] text-[#fdf8ef] uppercase drop-shadow-[0_2px_0_#140c24] sm:text-base">
+              {copy.brandPrimary}
+            </h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
               {data ? (
                 <span
-                  className={`font-mono-tech shrink-0 rounded-md border-2 border-[#140c24] px-1.5 py-0.5 text-[10px] font-bold tracking-[0.06em] uppercase shadow-[0_2px_0_#140c24] ${
+                  className={`font-mono-tech shrink-0 rounded-md border border-[#140c24] px-1.5 py-0.5 text-[9px] font-bold tracking-[0.06em] uppercase shadow-[0_1px_0_#140c24] ${
                     data.dailySet.isTodayDaily
                       ? 'bg-[#fcd34d] text-[#140c24]'
                       : 'bg-[#67e8f9] text-[#140c24]'
@@ -1300,161 +1300,172 @@ export function RedactedGame() {
                   #{String(data.dailySet.caseNumber).padStart(3, '0')}
                 </span>
               ) : null}
+              <p className="font-mono-tech truncate text-[9px] tracking-[0.08em] text-[#c2b8de] uppercase sm:text-[10px]">
+                {data
+                  ? locale === 'ru'
+                    ? data.dailySet.themeRu
+                    : data.dailySet.themeEn
+                  : copy.brandSub}
+              </p>
             </div>
-            <p className="font-mono-tech truncate text-[9px] tracking-[0.1em] text-[#c2b8de] uppercase sm:text-[10px]">
-              {data
-                ? locale === 'ru'
-                  ? data.dailySet.themeRu
-                  : data.dailySet.themeEn
-                : copy.brandSub}
-            </p>
           </div>
         </div>
 
-        {/* Header Controls */}
+        {/* Header Controls: Game Sections | Settings | Player */}
         <nav
           aria-label={locale === 'ru' ? 'Навигация игры' : 'Game navigation'}
-          className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:flex-nowrap sm:justify-end sm:gap-2"
+          className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:flex-nowrap sm:justify-end sm:gap-1.5"
         >
-          {profile && profile.currentStreak > 0 ? (
-            <div
+          {/* Game Sections */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setArchiveOpen(true)}
               data-tip={
                 locale === 'ru'
-                  ? 'Серия дней подряд без пропусков'
-                  : 'Consecutive days cleared'
+                  ? 'Архив прошедших судов'
+                  : 'Archive of past trials'
               }
-              className="pg-tip pg-tip-bottom font-mono-tech inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-xs font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-12 sm:px-3 sm:text-sm"
+              aria-label={copy.archiveTitle}
+              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
             >
-              <StreakFlameIcon size={28} active />
-              <span>{profile.currentStreak}</span>
-            </div>
-          ) : null}
+              <BookOfFatesIcon size={28} />
+            </button>
 
-          <button
-            type="button"
-            onClick={toggleLocale}
-            data-tip={
-              locale === 'ru'
-                ? 'Язык (у RU и EN своя статистика толпы)'
-                : 'Language (EN & RU have separate crowd pools)'
-            }
-            className="cel-press pg-tip pg-tip-bottom icon-btn-touch font-mono-tech inline-flex h-11 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3 text-xs font-bold tracking-[0.08em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356] sm:h-12 sm:px-3.5"
-            aria-label="Switch language"
-          >
-            {locale === 'en' ? 'RU' : 'EN'}
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStatsTab('leaderboard');
+                setStatsOpen(true);
+              }}
+              data-tip={
+                locale === 'ru'
+                  ? 'Лидерборд и мировая сводка'
+                  : 'Leaderboard & global telemetry'
+              }
+              aria-label={copy.statsTitle}
+              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+            >
+              <OracleStatsIcon size={28} />
+            </button>
 
-          <button
-            type="button"
-            onClick={toggleMute}
-            data-tip={locale === 'ru' ? 'Звуковые эффекты' : 'Sound effects'}
-            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
-          >
-            {muted ? <SoundOffIcon size={30} /> : <SoundOnIcon size={30} active />}
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRoomError(null);
+                setRoomOpen(true);
+              }}
+              data-tip={
+                locale === 'ru'
+                  ? 'Комнаты для игры с друзьями'
+                  : 'Private rooms with friends'
+              }
+              aria-label={locale === 'ru' ? 'Комнаты' : 'Rooms'}
+              className={`cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-11 sm:w-11 ${
+                activeRoom ? 'border-[#67e8f9]' : ''
+              }`}
+            >
+              <RoomSoulsIcon size={28} />
+              {activeRoom ? (
+                <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#140c24] bg-[#a7f3d0]" />
+              ) : null}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setArchiveOpen(true)}
-            data-tip={
-              locale === 'ru'
-                ? 'Архив прошедших судов'
-                : 'Archive of past trials'
-            }
-            aria-label={copy.archiveTitle}
-            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
-          >
-            <BookOfFatesIcon size={30} />
-          </button>
+            <button
+              type="button"
+              onClick={() => setRulesOpen(true)}
+              data-tip={locale === 'ru' ? 'Как играть (правила)' : 'How to Play (Rules)'}
+              aria-label={copy.rulesTitle}
+              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+            >
+              <ScrollGuideIcon size={28} />
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setStatsTab('leaderboard');
-              setStatsOpen(true);
-            }}
-            data-tip={
-              locale === 'ru'
-                ? 'Лидерборд и мировая сводка'
-                : 'Leaderboard & global telemetry'
-            }
-            aria-label={copy.statsTitle}
-            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
-          >
-            <OracleStatsIcon size={30} />
-          </button>
+          <span
+            aria-hidden="true"
+            className="mx-0.5 hidden h-6 w-px bg-[#433470]/80 sm:block"
+          />
 
-          <button
-            type="button"
-            onClick={() => {
-              setRoomError(null);
-              setRoomOpen(true);
-            }}
-            data-tip={
-              locale === 'ru'
-                ? 'Комнаты для игры с друзьями'
-                : 'Private rooms with friends'
-            }
-            aria-label={locale === 'ru' ? 'Комнаты' : 'Rooms'}
-            className={`cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-12 sm:w-12 ${
-              activeRoom ? 'border-[#67e8f9]' : ''
-            }`}
-          >
-            <RoomSoulsIcon size={30} />
-            {activeRoom ? (
-              <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#140c24] bg-[#a7f3d0]" />
+          {/* Settings & Player */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleMute}
+              data-tip={locale === 'ru' ? 'Звуковые эффекты' : 'Sound effects'}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+            >
+              {muted ? <SoundOffIcon size={28} /> : <SoundOnIcon size={28} active />}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleLocale}
+              data-tip={
+                locale === 'ru'
+                  ? 'Язык (у RU и EN своя статистика толпы)'
+                  : 'Language (EN & RU have separate crowd pools)'
+              }
+              className="cel-press pg-tip pg-tip-bottom icon-btn-touch font-mono-tech inline-flex h-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-xs font-bold tracking-[0.08em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356] sm:h-11 sm:px-3"
+              aria-label="Switch language"
+            >
+              {locale === 'en' ? 'RU' : 'EN'}
+            </button>
+
+            {profile && profile.currentStreak > 0 ? (
+              <div
+                data-tip={
+                  locale === 'ru'
+                    ? 'Серия дней подряд без пропусков'
+                    : 'Consecutive days cleared'
+                }
+                className="pg-tip pg-tip-bottom font-mono-tech inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2 text-xs font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-11 sm:px-2.5 sm:text-sm"
+              >
+                <StreakFlameIcon size={24} active />
+                <span>{profile.currentStreak}</span>
+              </div>
             ) : null}
-          </button>
 
-          <button
-            type="button"
-            onClick={() => setRulesOpen(true)}
-            data-tip={locale === 'ru' ? 'Как играть (правила)' : 'How to Play (Rules)'}
-            aria-label={copy.rulesTitle}
-            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
-          >
-            <ScrollGuideIcon size={30} />
-          </button>
-
-          {/* Circular Profile Avatar Button */}
-          <button
-            type="button"
-            onClick={() => {
-              soundFx.click(muted);
-              setProfileSaved(false);
-              setProfileOpen(true);
-            }}
-            data-tip={
-              authUser
-                ? `${authUser.displayName} (${locale === 'ru' ? 'Профиль' : 'Profile'})`
-                : locale === 'ru'
-                  ? 'Профиль игрока (никнейм, о себе, вход)'
-                  : 'Player Profile (name, bio, sign-in)'
-            }
-            aria-label={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
-            className={`cel-press pg-tip pg-tip-bottom icon-btn-touch relative inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-transform hover:scale-105 sm:h-14 sm:w-14 ${
-              authUser
-                ? 'ring-2 ring-[#fcd34d]/80'
-                : 'hover:border-[#fcd34d]'
-            }`}
-          >
-            {authUser?.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={authUser.avatarUrl}
-                alt={authUser.displayName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src="/art/avatar-default.png"
-                alt={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
-                className="h-full w-full object-cover"
-              />
-            )}
-          </button>
+            {/* Circular Profile Avatar Button */}
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.click(muted);
+                setProfileSaved(false);
+                setProfileOpen(true);
+              }}
+              data-tip={
+                authUser
+                  ? `${authUser.displayName} (${locale === 'ru' ? 'Профиль' : 'Profile'})`
+                  : locale === 'ru'
+                    ? 'Профиль игрока (никнейм, о себе, вход)'
+                    : 'Player Profile (name, bio, sign-in)'
+              }
+              aria-label={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
+              className={`cel-press pg-tip pg-tip-bottom icon-btn-touch relative inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-transform hover:scale-105 sm:h-12 sm:w-12 ${
+                authUser
+                  ? 'ring-2 ring-[#fcd34d]/80'
+                  : 'hover:border-[#fcd34d]'
+              }`}
+            >
+              {authUser?.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={authUser.avatarUrl}
+                  alt={authUser.displayName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src="/art/avatar-default.png"
+                  alt={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
+                  className="h-full w-full object-cover"
+                />
+              )}
+            </button>
+          </div>
         </nav>
       </header>
 
@@ -1471,7 +1482,7 @@ export function RedactedGame() {
         {activeRoom ? (
           <div className="cel-subcard flex flex-wrap items-center justify-between gap-2 rounded-xl border-[#67e8f9]/60 px-3.5 py-2">
             <div className="flex items-center gap-2 text-xs">
-              <RoomSoulsIcon size={40} />
+              <RoomSoulsIcon size={28} className="shrink-0" />
               <span className="font-mono-tech font-bold text-[#67e8f9] uppercase">
                 {locale === 'ru' ? `КОМНАТА #${activeRoom.code}` : `ROOM #${activeRoom.code}`}
               </span>
