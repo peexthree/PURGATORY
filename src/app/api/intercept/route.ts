@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getGameRepository } from '@/db';
 import type { Locale } from '@/db/types';
 import { buildInterceptHint } from '@/lib/engine';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimitDistributed } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     }
 
     const ip = request.headers.get('x-forwarded-for') ?? 'local';
-    const rl = checkRateLimit(`intercept:${anonId}:${ip}`, 15, 60_000);
+    const rl = await checkRateLimitDistributed(`intercept:${anonId}:${ip}`, 15, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: 'Rate limit exceeded' },

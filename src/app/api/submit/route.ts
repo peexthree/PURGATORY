@@ -8,7 +8,7 @@ import {
   getAgentRank,
 } from '@/lib/engine';
 import { matchAnswer, normalizeText } from '@/lib/matching';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimitDistributed } from '@/lib/rate-limit';
 
 const MAX_FUZZY_PROMPTS_PER_ROUND = 2;
 
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     }
 
     const ip = request.headers.get('x-forwarded-for') ?? 'local';
-    const rl = checkRateLimit(`submit:${anonId}:${ip}`, 40, 60_000);
+    const rl = await checkRateLimitDistributed(`submit:${anonId}:${ip}`, 40, 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { error: `Too many requests. Retry in ${rl.retryAfterSec}s` },
