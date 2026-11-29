@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   user_id TEXT PRIMARY KEY,
   display_name TEXT NOT NULL,
   avatar_url TEXT NULL,
+  bio TEXT NOT NULL DEFAULT '',
   linked_anon_id TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

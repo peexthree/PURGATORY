@@ -182,10 +182,17 @@ export class SqliteGameRepository implements GameRepository {
         user_id TEXT PRIMARY KEY,
         display_name TEXT NOT NULL,
         avatar_url TEXT NULL,
+        bio TEXT NOT NULL DEFAULT '',
         linked_anon_id TEXT NOT NULL,
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
     `);
+
+    // Safe migration for existing SQLite DBs missing `bio`
+    const cols = db.prepare(`PRAGMA table_info(user_profiles)`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === 'bio')) {
+      db.exec(`ALTER TABLE user_profiles ADD COLUMN bio TEXT NOT NULL DEFAULT ''`);
+    }
   }
 
   private seedIfEmpty(db: DatabaseSync): void {
@@ -756,5 +763,83 @@ export class SqliteGameRepository implements GameRepository {
     return {
       linkedAnonId: row?.linked_anon_id ?? params.anonId,
     };
+  }
+
+  async getAccountProfile(params: {
+    anonId: string;
+    userId?: string | null;
+  }) {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const profileKey = params.userId || `anon:${params.anonId}`;
+    const prof = db
+      .prepare(
+        `SELECT display_name, bio, avatar_url, linked_anon_id
+         FROM user_profiles
+         WHERE user_id = ?`,
+      )
+      .get(profileKey) as
+      | {
+          display_name: string;
+          bio: string;
+          avatar_url: string | null;
+          linked_anon_id: string;
+        }
+      | undefined;
+
+    const targetAnonId = prof?.linked_anon_id ?? params.anonId;
+    const st = db
+      .prepare(
+        `SELECT
+          COUNT(*) AS started,
+          COALESCE(SUM(CASE WHEN completed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS completed,
+          COALESCE(SUM(total_stealth), 0) AS total_grace,
+          COALESCE(MAX(total_stealth), 0) AS best_grace,
+          COALESCE(ROUND(AVG(CASE WHEN completed_at IS NOT NULL THEN threat_level END), 0), 0) AS avg_sin
+         FROM player_sessions
+         WHERE anon_id = ?`,
+      )
+      .get(targetAnonId) as {
+      started: number;
+      completed: number;
+      total_grace: number;
+      best_grace: number;
+      avg_sin: number;
+    };
+
+    return {
+      displayName: prof?.display_name ?? '',
+      bio: prof?.bio ?? '',
+      avatarUrl: prof?.avatar_url ?? null,
+      gamesStarted: Number(st.started ?? 0),
+      gamesCompleted: Number(st.completed ?? 0),
+      totalGrace: Number(st.total_grace ?? 0),
+      bestGrace: Number(st.best_grace ?? 0),
+      avgSin: Number(st.avg_sin ?? 0),
+    };
+  }
+
+  async updateAccountProfile(params: {
+    anonId: string;
+    userId?: string | null;
+    displayName: string;
+    bio: string;
+  }) {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const profileKey = params.userId || `anon:${params.anonId}`;
+    const cleanName = params.displayName.trim().slice(0, 40);
+    const cleanBio = params.bio.trim().slice(0, 160);
+
+    db.prepare(
+      `INSERT INTO user_profiles (user_id, display_name, bio, linked_anon_id, updated_at)
+       VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(user_id) DO UPDATE SET
+         display_name = excluded.display_name,
+         bio = excluded.bio,
+         updated_at = datetime('now')`,
+    ).run(profileKey, cleanName, cleanBio, params.anonId);
+
+    return { displayName: cleanName, bio: cleanBio };
   }
 }

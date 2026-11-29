@@ -141,9 +141,12 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   user_id TEXT PRIMARY KEY,
   display_name TEXT NOT NULL,
   avatar_url TEXT NULL,
+  bio TEXT NOT NULL DEFAULT '',
   linked_anon_id TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
 `;
 
 export class PostgresGameRepository implements GameRepository {
@@ -744,5 +747,80 @@ export class PostgresGameRepository implements GameRepository {
     return {
       linkedAnonId: res.rows[0]?.linked_anon_id ?? params.anonId,
     };
+  }
+
+  async getAccountProfile(params: {
+    anonId: string;
+    userId?: string | null;
+  }) {
+    await this.ensureInitialized();
+    const profileKey = params.userId || `anon:${params.anonId}`;
+    const profRes = await this.pool.query<{
+      display_name: string;
+      bio: string;
+      avatar_url: string | null;
+      linked_anon_id: string;
+    }>(
+      `SELECT display_name, bio, avatar_url, linked_anon_id
+       FROM user_profiles
+       WHERE user_id = $1`,
+      [profileKey],
+    );
+    const prof = profRes.rows[0];
+    const targetAnonId = prof?.linked_anon_id ?? params.anonId;
+
+    const statsRes = await this.pool.query<{
+      started: string;
+      completed: string;
+      total_grace: string;
+      best_grace: string;
+      avg_sin: string;
+    }>(
+      `SELECT
+        COUNT(*)::text AS started,
+        COALESCE(SUM(CASE WHEN completed_at IS NOT NULL THEN 1 ELSE 0 END), 0)::text AS completed,
+        COALESCE(SUM(total_stealth), 0)::text AS total_grace,
+        COALESCE(MAX(total_stealth), 0)::text AS best_grace,
+        COALESCE(ROUND(AVG(CASE WHEN completed_at IS NOT NULL THEN threat_level END), 0), 0)::text AS avg_sin
+       FROM player_sessions
+       WHERE anon_id = $1`,
+      [targetAnonId],
+    );
+    const st = statsRes.rows[0];
+
+    return {
+      displayName: prof?.display_name ?? '',
+      bio: prof?.bio ?? '',
+      avatarUrl: prof?.avatar_url ?? null,
+      gamesStarted: Number(st?.started ?? 0),
+      gamesCompleted: Number(st?.completed ?? 0),
+      totalGrace: Number(st?.total_grace ?? 0),
+      bestGrace: Number(st?.best_grace ?? 0),
+      avgSin: Number(st?.avg_sin ?? 0),
+    };
+  }
+
+  async updateAccountProfile(params: {
+    anonId: string;
+    userId?: string | null;
+    displayName: string;
+    bio: string;
+  }) {
+    await this.ensureInitialized();
+    const profileKey = params.userId || `anon:${params.anonId}`;
+    const cleanName = params.displayName.trim().slice(0, 40);
+    const cleanBio = params.bio.trim().slice(0, 160);
+
+    await this.pool.query(
+      `INSERT INTO user_profiles (user_id, display_name, bio, linked_anon_id, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         display_name = EXCLUDED.display_name,
+         bio = EXCLUDED.bio,
+         updated_at = NOW()`,
+      [profileKey, cleanName, cleanBio, params.anonId],
+    );
+
+    return { displayName: cleanName, bio: cleanBio };
   }
 }

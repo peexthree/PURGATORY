@@ -47,11 +47,6 @@ export function PurgatoryRealmBar({
     >
       {/* Living Hell <-> Purgatory <-> Heaven Soul Spectrum */}
       <div
-        title={
-          copy.realmHell === 'ПЕКЛО'
-            ? 'Положение души: редкие ответы ведут к 7-му Небу, банальные (≥18%) и ошибки — в Пекло'
-            : 'Soul position: rare answers lift to 7th Heaven; obvious (≥18%) and misses pull to Inferno'
-        }
         data-tip={
           copy.realmHell === 'ПЕКЛО'
             ? 'Редкие ответы → 7-е Небо · Ошибки → Пекло'
@@ -90,11 +85,6 @@ export function PurgatoryRealmBar({
       {/* Compact Metrics Row */}
       <div className="grid grid-cols-3 gap-1.5 sm:gap-4">
         <div
-          title={
-            copy.realmHell === 'ПЕКЛО'
-              ? 'Ваши очки. Чем реже правильный ответ, тем больше Благодати (до 1 500 за раунд)'
-              : 'Your score. Rarer valid answers earn more Grace (up to 1,500 per trial)'
-          }
           data-tip={
             copy.realmHell === 'ПЕКЛО'
               ? 'Очки: чем реже ответ, тем больше Благодати'
@@ -111,11 +101,6 @@ export function PurgatoryRealmBar({
         </div>
 
         <div
-          title={
-            copy.realmHell === 'ПЕКЛО'
-              ? 'Шкала риска (0–100%). Растёт от частых ответов (≥18%) и ошибок. При ≥50% финал будет адским'
-              : 'Risk meter (0–100%). Rises on common crowd answers (≥18%) & misses. ≥50% triggers Infernal verdict'
-          }
           data-tip={
             copy.realmHell === 'ПЕКЛО'
               ? 'Риск (0–100%): растёт от банальностей и ошибок'
@@ -135,11 +120,6 @@ export function PurgatoryRealmBar({
         </div>
 
         <div
-          title={
-            copy.realmHell === 'ПЕКЛО'
-              ? 'Множитель серии (до ×1.35): растёт за каждый ответ подряд реже 10% толпы'
-              : 'Streak multiplier (up to ×1.35): grows for consecutive answers <10% crowd share'
-          }
           data-tip={
             copy.realmHell === 'ПЕКЛО'
               ? 'Множитель (до ×1.35) за серию редких ответов <10%'

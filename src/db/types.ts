@@ -167,6 +167,27 @@ export interface GameRepository {
     avatarUrl: string | null;
     anonId: string;
   }): Promise<{ linkedAnonId: string }>;
+  getAccountProfile(params: {
+    anonId: string;
+    userId?: string | null;
+  }): Promise<AccountProfileSummary>;
+  updateAccountProfile(params: {
+    anonId: string;
+    userId?: string | null;
+    displayName: string;
+    bio: string;
+  }): Promise<{ displayName: string; bio: string }>;
+}
+
+export interface AccountProfileSummary {
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  gamesStarted: number;
+  gamesCompleted: number;
+  totalGrace: number;
+  bestGrace: number;
+  avgSin: number;
 }
 
 export interface GlobalDailyStats {

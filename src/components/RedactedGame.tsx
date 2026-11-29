@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  AccountProfileSummary,
   AgentRank,
   DailySet,
   InterceptHint,
@@ -94,7 +95,13 @@ export function RedactedGame() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [accountProfile, setAccountProfile] = useState<AccountProfileSummary | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
   const [duelTarget, setDuelTarget] = useState<number | null>(null);
   const [challengerName, setChallengerName] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<{
@@ -244,6 +251,28 @@ export function RedactedGame() {
       sub.subscription.unsubscribe();
     };
   }, []);
+
+  // Load persistent account profile & DB-backed lifetime stats when Profile modal opens
+  useEffect(() => {
+    if (!profile?.anonId) return;
+    if (!profileOpen && accountProfile !== null) return;
+    let cancelled = false;
+    const qs = new URLSearchParams({ anonId: profile.anonId });
+    if (authUser?.userId) qs.set('userId', authUser.userId);
+    fetch(`/api/profile?${qs.toString()}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: AccountProfileSummary | null) => {
+        if (!cancelled && json) {
+          setAccountProfile(json);
+          setEditName(json.displayName || authUser?.displayName || '');
+          setEditBio(json.bio || '');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [profileOpen, profile?.anonId, authUser?.userId, authUser?.displayName, accountProfile]);
 
   useEffect(() => {
     if (!statsOpen || !data?.dailySet.id) return;
@@ -512,11 +541,6 @@ export function RedactedGame() {
         <div className="flex items-center gap-1.5 sm:gap-2">
           {profile && profile.currentStreak > 0 ? (
             <div
-              title={
-                locale === 'ru'
-                  ? 'Серия дней: сколько дней подряд вы проходите суд без пропусков'
-                  : 'Daily Streak: consecutive days cleared without missing'
-              }
               data-tip={
                 locale === 'ru'
                   ? 'Серия дней подряд без пропусков'
@@ -532,11 +556,6 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={toggleLocale}
-            title={
-              locale === 'ru'
-                ? 'Переключить язык (RU / EN). У каждого языка своя статистика толпы'
-                : 'Switch language (EN / RU). Each language has its own crowd pool'
-            }
             data-tip={
               locale === 'ru'
                 ? 'Язык (у RU и EN своя статистика толпы)'
@@ -551,7 +570,6 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={toggleMute}
-            title={locale === 'ru' ? 'Включить или выключить звук' : 'Toggle sound effects'}
             data-tip={locale === 'ru' ? 'Звуковые эффекты' : 'Sound effects'}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
             className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
@@ -562,11 +580,6 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={() => setArchiveOpen(true)}
-            title={
-              locale === 'ru'
-                ? 'Архив судов: сыграть в любое из 30 прошлых дел'
-                : 'Trial Archive: play any of the 30 daily cases'
-            }
             data-tip={
               locale === 'ru'
                 ? 'Архив: все 30 дел'
@@ -581,15 +594,10 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={() => setStatsOpen(true)}
-            title={
-              locale === 'ru'
-                ? 'Книга судеб: ваша статистика, мировая сводка и вход через Google'
-                : 'Soul Ledger: your stats, global telemetry & Google Sign-In'
-            }
             data-tip={
               locale === 'ru'
-                ? 'Статистика и вход через Google'
-                : 'Stats & Google Sign-In'
+                ? 'Статистика и мировая сводка'
+                : 'Stats & global telemetry'
             }
             aria-label={copy.statsTitle}
             className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
@@ -600,16 +608,58 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={() => setRulesOpen(true)}
-            title={
-              locale === 'ru'
-                ? 'Как играть: подробные правила и подсказки'
-                : 'How to Play: detailed rules & guide'
-            }
             data-tip={locale === 'ru' ? 'Как играть (правила)' : 'How to Play (Rules)'}
             aria-label={copy.rulesTitle}
             className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
           >
             <ScrollGuideIcon size={30} />
+          </button>
+
+          {/* Circular Profile Avatar Button */}
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.click(muted);
+              setProfileSaved(false);
+              setProfileOpen(true);
+            }}
+            data-tip={
+              authUser
+                ? `${authUser.displayName} (${locale === 'ru' ? 'Профиль' : 'Profile'})`
+                : locale === 'ru'
+                  ? 'Профиль игрока (никнейм, о себе, вход)'
+                  : 'Player Profile (name, bio, sign-in)'
+            }
+            aria-label={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
+            className={`pg-tip pg-tip-bottom icon-btn-touch relative inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-all hover:scale-105 sm:h-11 sm:w-11 ${
+              authUser
+                ? 'ring-2 ring-[#fcd34d]/80'
+                : 'hover:border-[#fcd34d]'
+            }`}
+          >
+            {authUser?.avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={authUser.avatarUrl}
+                alt={authUser.displayName}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="h-6 w-6 text-[#fcd34d]"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="8.5" r="4" stroke="currentColor" strokeWidth="2.2" />
+                <path
+                  d="M4.5 19.5c1.5-3.4 4.3-5 7.5-5s6 1.6 7.5 5"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
           </button>
         </div>
       </header>
@@ -683,7 +733,7 @@ export function RedactedGame() {
                 agentRank={data.agentRank}
                 nextResetUtc={data.nextResetUtc}
                 duelTarget={duelTarget}
-                challengerName={authUser?.displayName ?? null}
+                challengerName={accountProfile?.displayName || authUser?.displayName || null}
                 onOpenArchive={() => setArchiveOpen(true)}
                 onReturnToDaily={() => setSelectedCaseNumber(null)}
                 copy={copy}
@@ -798,6 +848,213 @@ export function RedactedGame() {
           >
             {locale === 'ru' ? 'ПОНЯТНО, НАЧАТЬ СУД!' : 'GOT IT, BEGIN TRIAL!'}
           </button>
+        </div>
+      </DossierDialog>
+
+      <DossierDialog
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        title={locale === 'ru' ? 'ПРОФИЛЬ ДУШИ' : 'SOUL PROFILE'}
+        closeLabel={copy.closeBtn}
+      >
+        <div className="space-y-4">
+          {/* Avatar + Account Status */}
+          <div className="cel-subcard flex items-center justify-between gap-3 rounded-xl p-3.5">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] ring-2 ring-[#fcd34d]/60">
+                {authUser?.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={authUser.avatarUrl}
+                    alt={authUser.displayName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7 text-[#fcd34d]">
+                    <circle cx="12" cy="8.5" r="4" stroke="currentColor" strokeWidth="2.2" />
+                    <path
+                      d="M4.5 19.5c1.5-3.4 4.3-5 7.5-5s6 1.6 7.5 5"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-base font-bold text-[#fdf8ef]">
+                  {editName || authUser?.displayName || (locale === 'ru' ? 'Странник' : 'Wanderer')}
+                </div>
+                <div className="font-mono-tech text-[10px] uppercase">
+                  {authUser ? (
+                    <span className="text-[#a7f3d0]">
+                      {locale === 'ru' ? 'Привязан к Google' : 'Linked to Google'}
+                    </span>
+                  ) : (
+                    <span className="text-[#c2b8de]">
+                      {locale === 'ru' ? 'Гостевой режим' : 'Guest mode'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {authAvailable ? (
+              authUser ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void signOutSupabase();
+                    setAuthUser(null);
+                  }}
+                  className="font-mono-tech shrink-0 rounded-lg border-2 border-[#140c24] bg-[#241b44] px-2.5 py-1.5 text-[11px] font-bold text-[#c2b8de] uppercase hover:border-[#fb4d58] hover:text-[#fdf8ef]"
+                >
+                  {locale === 'ru' ? 'Выйти' : 'Sign out'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className="font-mono-tech shrink-0 rounded-lg border-2 border-[#140c24] bg-[#fdf8ef] px-3 py-1.5 text-[11px] font-extrabold text-[#140c24] uppercase shadow-[0_2px_0_#140c24] hover:bg-white"
+                >
+                  {locale === 'ru' ? 'G Войти' : 'G Sign in'}
+                </button>
+              )
+            ) : null}
+          </div>
+
+          {/* Accumulated Account Stats from Database */}
+          {accountProfile ? (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="cel-subcard rounded-xl p-2.5 text-center">
+                <div className="font-mono-tech text-[9px] text-[#c2b8de] uppercase">
+                  {locale === 'ru' ? 'Сыграно' : 'Played'}
+                </div>
+                <div className="font-mono-tech mt-0.5 text-lg font-extrabold text-[#fdf8ef]">
+                  {accountProfile.gamesStarted}
+                </div>
+              </div>
+              <div className="cel-subcard rounded-xl p-2.5 text-center">
+                <div className="font-mono-tech text-[9px] text-[#c2b8de] uppercase">
+                  {locale === 'ru' ? 'Завершено' : 'Cleared'}
+                </div>
+                <div className="font-mono-tech mt-0.5 text-lg font-extrabold text-[#a7f3d0]">
+                  {accountProfile.gamesCompleted}
+                </div>
+              </div>
+              <div className="cel-subcard rounded-xl p-2.5 text-center">
+                <div className="font-mono-tech text-[9px] text-[#c2b8de] uppercase">
+                  {locale === 'ru' ? 'Рекорд' : 'Best'}
+                </div>
+                <div className="font-mono-tech mt-0.5 text-lg font-extrabold text-[#fcd34d]">
+                  {accountProfile.bestGrace.toLocaleString()}
+                </div>
+              </div>
+              <div className="cel-subcard rounded-xl p-2.5 text-center">
+                <div className="font-mono-tech text-[9px] text-[#c2b8de] uppercase">
+                  {locale === 'ru' ? 'Всего очков' : 'Total Grace'}
+                </div>
+                <div className="font-mono-tech mt-0.5 text-lg font-extrabold text-[#67e8f9]">
+                  {accountProfile.totalGrace.toLocaleString()}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Editable Nickname & Bio */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!profile?.anonId || profileSaving) return;
+              setProfileSaving(true);
+              setProfileSaved(false);
+              try {
+                const client = getSupabaseBrowserClient();
+                const sessionData = client ? await client.auth.getSession() : null;
+                const accessToken = sessionData?.data.session?.access_token ?? null;
+                const res = await fetch('/api/profile', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    anonId: profile.anonId,
+                    accessToken,
+                    displayName: editName,
+                    bio: editBio,
+                  }),
+                });
+                if (res.ok) {
+                  const saved = (await res.json()) as { displayName: string; bio: string };
+                  setEditName(saved.displayName);
+                  setEditBio(saved.bio);
+                  setAccountProfile((prev) =>
+                    prev
+                      ? { ...prev, displayName: saved.displayName, bio: saved.bio }
+                      : prev,
+                  );
+                  setProfileSaved(true);
+                }
+              } finally {
+                setProfileSaving(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
+                {locale === 'ru' ? 'Никнейм (для дуэлей)' : 'Nickname (shown in duels)'}
+              </label>
+              <input
+                type="text"
+                maxLength={40}
+                value={editName}
+                onChange={(e) => {
+                  setEditName(e.target.value);
+                  setProfileSaved(false);
+                }}
+                placeholder={locale === 'ru' ? 'Введите никнейм...' : 'Enter nickname...'}
+                className="dossier-input font-mono-tech w-full rounded-xl border-2 border-[#7c66bd]/45 bg-[#160f30]/58 px-3 py-2 text-sm text-[#fdf8ef] placeholder:text-[#c2b8de]/50 focus:border-[#fcd34d] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="font-mono-tech mb-1 block text-[10px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
+                {locale === 'ru' ? 'О себе' : 'About me'}
+              </label>
+              <textarea
+                rows={2}
+                maxLength={160}
+                value={editBio}
+                onChange={(e) => {
+                  setEditBio(e.target.value);
+                  setProfileSaved(false);
+                }}
+                placeholder={
+                  locale === 'ru'
+                    ? 'Пара слов о себе или девиз...'
+                    : 'A few words about you...'
+                }
+                className="w-full rounded-xl border-2 border-[#7c66bd]/45 bg-[#160f30]/58 px-3 py-2 text-sm text-[#fdf8ef] placeholder:text-[#c2b8de]/50 focus:border-[#fcd34d] focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={profileSaving}
+              className="pg-trigger tap-target font-mono-tech w-full rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-2.5 text-xs font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#fde073] disabled:opacity-50"
+            >
+              {profileSaving
+                ? locale === 'ru'
+                  ? 'СОХРАНЕНИЕ...'
+                  : 'SAVING...'
+                : profileSaved
+                  ? locale === 'ru'
+                    ? '✓ ПРОФИЛЬ СОХРАНЁН'
+                    : '✓ PROFILE SAVED'
+                  : locale === 'ru'
+                    ? 'СОХРАНИТЬ ПРОФИЛЬ'
+                    : 'SAVE PROFILE'}
+            </button>
+          </form>
         </div>
       </DossierDialog>
 

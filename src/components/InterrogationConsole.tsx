@@ -125,11 +125,6 @@ export function InterrogationConsole({
           </span>
           {answerPoolSize && answerPoolSize > 0 ? (
             <span
-              title={
-                locale === 'ru'
-                  ? 'Сколько всего правильных ответов есть в словаре для этого вопроса'
-                  : 'Total valid answers in the dictionary for this trial'
-              }
               data-tip={
                 locale === 'ru'
                   ? `В словаре ${answerPoolSize} верных ответов`
@@ -146,11 +141,6 @@ export function InterrogationConsole({
           <button
             type="button"
             onClick={toggleBlitz}
-            title={
-              locale === 'ru'
-                ? 'Режим на время: 30 секунд на раздумье (для азарта)'
-                : 'Blitz timer: 30s countdown per trial (optional challenge)'
-            }
             data-tip={
               locale === 'ru'
                 ? 'Таймер 30 сек на раунд (опционально)'
@@ -179,11 +169,6 @@ export function InterrogationConsole({
             <button
               type="button"
               onClick={() => setShowHint((v) => !v)}
-              title={
-                locale === 'ru'
-                  ? 'Показать подсказку, какие ответы засчитываются в этом вопросе'
-                  : 'Show hint about what counts as a valid answer'
-              }
               data-tip={
                 locale === 'ru'
                   ? 'Подсказка по правилам этого вопроса'
@@ -263,11 +248,6 @@ export function InterrogationConsole({
           type="button"
           onClick={onTriggerIntercept}
           disabled={!interceptAvailable || interceptLoading || Boolean(activeIntercept)}
-          title={
-            locale === 'ru'
-              ? '1 раз за суд: откроет Топ-3 самых частых ответа толпы (с масками), чтобы вы в них не попали'
-              : '1x per trial: reveals masked Top-3 crowd traps so you can avoid them'
-          }
           data-tip={
             locale === 'ru'
               ? 'Откроет Топ-3 частых ответа, которых нужно избегать'
@@ -310,11 +290,6 @@ export function InterrogationConsole({
           type="button"
           onClick={onToggleOverdrive}
           disabled={!overdriveAvailable}
-          title={
-            locale === 'ru'
-              ? '1 раз за суд: удвоит очки, если ответ реже 10%. При ≥10% или ошибке вы получите 0 и +Грех!'
-              : '1x per trial: doubles Grace if <10% rarity. ≥10% or miss burns the round to 0 + Sin!'
-          }
           data-tip={
             locale === 'ru'
               ? 'Риск ×2: если <10% → удвоение, иначе 0 и +Грех'
