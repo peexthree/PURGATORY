@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Users } from 'lucide-react';
+import Link from 'next/link';
 import type {
   AccountProfileSummary,
   AgentRank,
@@ -45,9 +45,12 @@ import {
   BookOfFatesIcon,
   BrandScalesIcon,
   OracleStatsIcon,
+  ReliquaryChestIcon,
+  RoomSoulsIcon,
   ScrollGuideIcon,
   SoundOffIcon,
   SoundOnIcon,
+  SoulKeyGoogleIcon,
   StreakFlameIcon,
   TacticWingsX2Icon,
 } from './icons';
@@ -1032,7 +1035,10 @@ export function RedactedGame() {
         </div>
 
         {/* Header Controls */}
-        <div className="flex w-full shrink-0 items-center justify-between gap-1.5 sm:w-auto sm:justify-end sm:gap-1.5">
+        <nav
+          aria-label={locale === 'ru' ? 'Навигация игры' : 'Game navigation'}
+          className="flex w-full shrink-0 items-center justify-between gap-1.5 sm:w-auto sm:justify-end sm:gap-1.5"
+        >
           {profile && profile.currentStreak > 0 ? (
             <div
               data-tip={
@@ -1118,7 +1124,7 @@ export function RedactedGame() {
               activeRoom ? 'border-[#67e8f9]' : ''
             }`}
           >
-            <Users className="h-4.5 w-4.5 text-[#67e8f9]" />
+            <RoomSoulsIcon size={24} />
             {activeRoom ? (
               <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#140c24] bg-[#a7f3d0]" />
             ) : null}
@@ -1172,7 +1178,7 @@ export function RedactedGame() {
               />
             )}
           </button>
-        </div>
+        </nav>
       </header>
 
       {/* Main Play Surface */}
@@ -1184,7 +1190,7 @@ export function RedactedGame() {
         {activeRoom ? (
           <div className="cel-subcard flex flex-wrap items-center justify-between gap-2 rounded-xl border-[#67e8f9]/60 px-3.5 py-2">
             <div className="flex items-center gap-2 text-xs">
-              <Users className="h-4 w-4 text-[#67e8f9]" />
+              <RoomSoulsIcon size={20} />
               <span className="font-mono-tech font-bold text-[#67e8f9] uppercase">
                 {locale === 'ru' ? `КОМНАТА #${activeRoom.code}` : `ROOM #${activeRoom.code}`}
               </span>
@@ -1495,6 +1501,26 @@ export function RedactedGame() {
         ) : null}
       </main>
 
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#433470]/45 bg-[#160f30]/55 px-4 py-2.5 text-[11px] text-[#c2b8de] backdrop-blur-sm">
+        <span className="font-mono-tech uppercase tracking-[0.08em] text-[#c2b8de]/85">
+          {copy.brandPrimary}
+        </span>
+        <div className="flex flex-wrap items-center gap-4">
+          <Link href="/privacy" className="underline-offset-4 hover:text-[#fdf8ef] hover:underline">
+            {locale === 'ru' ? 'Политика приватности' : 'Privacy Policy'}
+          </Link>
+          <Link href="/terms" className="underline-offset-4 hover:text-[#fdf8ef] hover:underline">
+            {locale === 'ru' ? 'Условия использования' : 'Terms of Use'}
+          </Link>
+          <a
+            href={`mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'support@purgatory.game'}`}
+            className="underline-offset-4 hover:text-[#fdf8ef] hover:underline"
+          >
+            {locale === 'ru' ? 'Связаться с нами' : 'Contact'}
+          </a>
+        </div>
+      </footer>
+
       {/* Native <dialog> Modals */}
       <DossierDialog
         open={profileOpen}
@@ -1548,9 +1574,10 @@ export function RedactedGame() {
                 <button
                   type="button"
                   onClick={() => void signInWithGoogle()}
-                  className="font-mono-tech shrink-0 rounded-lg border-2 border-[#140c24] bg-[#fdf8ef] px-3 py-1.5 text-[11px] font-extrabold text-[#140c24] uppercase shadow-[0_2px_0_#140c24] hover:bg-white"
+                  className="pg-trigger font-mono-tech inline-flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#140c24] bg-[#fdf8ef] px-3 py-1.5 text-[11px] font-extrabold text-[#140c24] uppercase shadow-[0_2px_0_#140c24] hover:bg-white"
                 >
-                  {locale === 'ru' ? 'G Войти' : 'G Sign in'}
+                  <SoulKeyGoogleIcon size={16} />
+                  <span>{locale === 'ru' ? 'Войти' : 'Sign in'}</span>
                 </button>
               )
             ) : null}
@@ -1633,10 +1660,14 @@ export function RedactedGame() {
             className="space-y-3"
           >
             <div>
-              <label className="font-mono-tech mb-1 block text-[10px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
+              <label
+                htmlFor="profile-nickname"
+                className="font-mono-tech mb-1 block text-[10px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase"
+              >
                 {locale === 'ru' ? 'Никнейм (для дуэлей)' : 'Nickname (shown in duels)'}
               </label>
               <input
+                id="profile-nickname"
                 type="text"
                 maxLength={40}
                 value={editName}
@@ -1650,10 +1681,14 @@ export function RedactedGame() {
             </div>
 
             <div>
-              <label className="font-mono-tech mb-1 block text-[10px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
+              <label
+                htmlFor="profile-bio"
+                className="font-mono-tech mb-1 block text-[10px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase"
+              >
                 {locale === 'ru' ? 'О себе' : 'About me'}
               </label>
               <textarea
+                id="profile-bio"
                 rows={2}
                 maxLength={160}
                 value={editBio}
@@ -1691,10 +1726,13 @@ export function RedactedGame() {
 
           {/* Reliquary of Rare Answers */}
           <div className="cel-subcard rounded-xl p-3">
-            <div className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
-              {locale === 'ru'
-                ? '💎 РЕЛИКВАРИЙ РЕДКИХ ОТВЕТОВ (ТОП-10)'
-                : '💎 RARE ANSWERS RELIQUARY (TOP-10)'}
+            <div className="font-mono-tech flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
+              <ReliquaryChestIcon size={18} />
+              <span>
+                {locale === 'ru'
+                  ? 'РЕЛИКВАРИЙ РЕДКИХ ОТВЕТОВ (ТОП-10)'
+                  : 'RARE ANSWERS RELIQUARY (TOP-10)'}
+              </span>
             </div>
             {(profile?.reliquary?.length ?? 0) === 0 ? (
               <p className="mt-1.5 text-xs text-[#9e97ad]">
@@ -1881,9 +1919,9 @@ export function RedactedGame() {
                   <button
                     type="button"
                     onClick={() => void signInWithGoogle()}
-                    className="font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fdf8ef] px-4 py-2.5 text-xs font-extrabold tracking-[0.06em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-white"
+                    className="pg-trigger font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fdf8ef] px-4 py-2.5 text-xs font-extrabold tracking-[0.06em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-white"
                   >
-                    <span>G</span>
+                    <SoulKeyGoogleIcon size={18} />
                     <span>
                       {locale === 'ru'
                         ? 'Войти через Google (сохранить серию)'

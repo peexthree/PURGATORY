@@ -5,6 +5,7 @@ import type { InterceptHint, Locale } from '@/db/types';
 import type { FuzzySuggestion } from '@/lib/matching';
 import type { UiStrings } from '@/lib/i18n';
 import {
+  HintSparkIcon,
   ScrollGuideIcon,
   SubmitSealIcon,
   TacticProphetEyeIcon,
@@ -449,10 +450,13 @@ export function InterrogationConsole({
       {/* Inline Answer Form */}
       <form onSubmit={handleSubmit} className="mt-2 sm:mt-5">
         {roundIndex === 1 ? (
-          <p className="mb-2 rounded-lg border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2.5 py-1.5 text-[11px] text-[#fde68a] sm:text-xs">
-            {locale === 'ru'
-              ? '💡 Избегай банальностей: «Яблоко» даст гроши, а «Фейхоа» вознесёт в Рай.'
-              : '💡 Avoid obvious picks: "Apple" earns crumbs, while "Feijoa" lifts you to Heaven.'}
+          <p className="mb-2 flex items-center gap-2 rounded-lg border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2.5 py-1.5 text-[11px] text-[#fde68a] sm:text-xs">
+            <HintSparkIcon size={20} active className="shrink-0" />
+            <span>
+              {locale === 'ru'
+                ? 'Избегай банальностей: «Яблоко» даст гроши, а «Фейхоа» вознесёт в Рай.'
+                : 'Avoid obvious picks: "Apple" earns crumbs, while "Feijoa" lifts you to Heaven.'}
+            </span>
           </p>
         ) : null}
         <label

@@ -1,9 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, Crown, LogOut, Play, Users } from 'lucide-react';
 import type { Locale, RoomState } from '@/db/types';
 import { DossierDialog } from './DossierDialog';
+import {
+  ActionCheckIcon,
+  ActionCopyIcon,
+  RoomLeaveIcon,
+  RoomSoulsIcon,
+  RoomStartIcon,
+  VerdictCrownIcon,
+} from './icons';
 
 interface RoomLobbyDialogProps {
   open: boolean;
@@ -100,7 +107,7 @@ export function RoomLobbyDialog({
             onClick={() => void onCreateRoom()}
             className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#67e8f9] to-[#a5f3fc] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105 disabled:opacity-50"
           >
-            <Users className="h-4 w-4" />
+            <RoomSoulsIcon size={20} />
             <span>
               {roomLoading
                 ? locale === 'ru'
@@ -128,11 +135,16 @@ export function RoomLobbyDialog({
             }}
             className="flex gap-2"
           >
+            <label htmlFor="room-join-code" className="sr-only">
+              {locale === 'ru' ? 'Код комнаты' : 'Room code'}
+            </label>
             <input
+              id="room-join-code"
               type="text"
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               maxLength={8}
+              aria-label={locale === 'ru' ? 'Код комнаты' : 'Room code'}
               placeholder={locale === 'ru' ? 'КОД (НАПР. K7M3P9)' : 'CODE (E.G. K7M3P9)'}
               className="dossier-input font-mono-tech flex-1 rounded-xl border-2 border-[#7c66bd]/45 bg-[#160f30]/58 px-3.5 py-2.5 text-sm font-bold tracking-[0.14em] text-[#fdf8ef] uppercase placeholder:text-[#c2b8de]/50 focus:border-[#67e8f9] focus:outline-none"
             />
@@ -185,9 +197,9 @@ export function RoomLobbyDialog({
               className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3 py-2 text-xs font-bold text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9]"
             >
               {copiedInvite ? (
-                <Check className="h-3.5 w-3.5 text-[#a7f3d0]" />
+                <ActionCheckIcon size={16} />
               ) : (
-                <Copy className="h-3.5 w-3.5 text-[#67e8f9]" />
+                <ActionCopyIcon size={16} />
               )}
               <span>
                 {copiedInvite
@@ -235,7 +247,7 @@ export function RoomLobbyDialog({
                             {m.displayName}
                           </span>
                           {m.isHost ? (
-                            <Crown className="h-3.5 w-3.5 shrink-0 text-[#fcd34d]" />
+                            <VerdictCrownIcon size={16} className="shrink-0" />
                           ) : null}
                           {isMe ? (
                             <span className="font-mono-tech rounded bg-[#67e8f9]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#67e8f9] uppercase">
@@ -296,7 +308,7 @@ export function RoomLobbyDialog({
                   onClick={() => void onStartRoom()}
                   className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073] disabled:opacity-50"
                 >
-                  <Play className="h-4 w-4 fill-current" />
+                  <RoomStartIcon size={20} active />
                   <span>
                     {locale === 'ru' ? 'НАЧАТЬ ИГРУ ДЛЯ ВСЕХ' : 'START GAME FOR ALL'}
                   </span>
@@ -312,7 +324,7 @@ export function RoomLobbyDialog({
                       : 'bg-[#241b44] text-[#fdf8ef] hover:border-[#a7f3d0]'
                   }`}
                 >
-                  <Check className="h-4 w-4" />
+                  <ActionCheckIcon size={18} />
                   <span>
                     {myMember?.isReady
                       ? locale === 'ru'
@@ -337,9 +349,9 @@ export function RoomLobbyDialog({
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="font-mono-tech flex w-full items-center justify-center gap-1.5 py-1.5 text-[11px] text-[#c2b8de] uppercase transition-colors hover:text-[#fb4d58]"
+              className="pg-trigger font-mono-tech flex w-full items-center justify-center gap-1.5 py-1.5 text-[11px] text-[#c2b8de] uppercase transition-colors hover:text-[#fb4d58]"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <RoomLeaveIcon size={16} />
               <span>{locale === 'ru' ? 'Покинуть комнату' : 'Leave room'}</span>
             </button>
           </div>

@@ -179,3 +179,118 @@
 @keyframes pg-lava-pulse { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
 @keyframes pg-hourglass-tilt { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 @keyframes pg-sand-drop { 0% { transform: translateY(-2px); opacity: 0; } 35% { opacity: 1; } 100% { transform: translateY(6px); opacity: 0; } }
+/* ==========================================================================
+   PURGATORY // ЧИСТИЛИЩЕ - Addon Pack (11 Missing Cartoon SVG Icons)
+   Append to: src/styles/purgatory-icons.css
+   Strictly GPU transform / opacity inside prefers-reduced-motion: no-preference
+   ========================================================================== */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 1. Room Souls */
+  .pg-room-sl { transform-origin: 13px 29px; animation: pg-soul-bob 2.3s ease-in-out infinite; }
+  .pg-room-sr { transform-origin: 35px 29px; animation: pg-soul-bob 2.3s ease-in-out infinite 380ms; }
+  .pg-room-sc { transform-origin: 24px 33px; animation: pg-soul-bob 2.3s ease-in-out infinite 190ms; }
+
+  /* 2. Room Start (Play) */
+  .pg-play-core { transform-origin: 24px 24px; transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-play-wl { transform-origin: 14px 24px; transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-play-wr { transform-origin: 34px 24px; transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-icon--room-start[data-active="true"] .pg-play-core { animation: pg-soft-pulse 1.9s ease-in-out infinite; }
+  .pg-icon--room-start:hover .pg-play-core,
+  .pg-trigger:hover:not(:disabled) .pg-play-core { transform: translateX(2.5px) scale(1.07); }
+  .pg-icon--room-start:hover .pg-play-wl,
+  .pg-trigger:hover:not(:disabled) .pg-play-wl { transform: rotate(-14deg); }
+  .pg-icon--room-start:hover .pg-play-wr,
+  .pg-trigger:hover:not(:disabled) .pg-play-wr { transform: rotate(14deg); }
+
+  /* 3. Room Leave (LogOut) */
+  .pg-leave-arrow { transform-origin: 30px 24px; transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-icon--room-leave:hover .pg-leave-arrow,
+  .pg-trigger:hover .pg-leave-arrow { transform: translateX(4px); }
+
+  /* 4. Leaderboard Trophy */
+  .pg-trophy-cup { transform-origin: 24px 38px; transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-icon--leaderboard-trophy:hover .pg-trophy-cup,
+  .pg-trigger:hover .pg-trophy-cup { transform: scale(1.08) rotate(-5deg); }
+  .pg-trophy-star { transform-origin: 24px 8px; animation: pg-star-twinkle 2.1s ease-in-out infinite; }
+
+  /* 5. Mini Angel Mascot */
+  .pg-mini-halo { transform-origin: 24px 9px; animation: pg-halo-float 2.2s ease-in-out infinite; }
+  .pg-mini-wl { transform-origin: 13px 26px; animation: pg-wing-l 2.2s ease-in-out infinite; }
+  .pg-mini-wr { transform-origin: 35px 26px; animation: pg-wing-r 2.2s ease-in-out infinite; }
+
+  /* 6. Mini Devil Mascot */
+  .pg-imp-head { transform-origin: 24px 28px; transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-icon--mascot-devil-mini:hover .pg-imp-head,
+  .pg-trigger:hover .pg-imp-head { transform: rotate(-6deg) scale(1.06); }
+  .pg-imp-tail { transform-origin: 35px 35px; animation: pg-tail-wag 1.6s ease-in-out infinite; }
+
+  /* 7. Endless Flame */
+  .pg-endless-fire { transform-origin: 24px 36px; animation: pg-flame-squash 1.35s ease-in-out infinite; }
+  .pg-endless-spark { transform-box: fill-box; transform-origin: center; animation: pg-spark-rise 1.7s ease-out infinite; }
+
+  /* 8. Reliquary Chest */
+  .pg-chest-lid { transform-origin: 24px 22px; transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-icon--reliquary-chest:hover .pg-chest-lid,
+  .pg-trigger:hover .pg-chest-lid { transform: translateY(-3px) rotate(-6deg); }
+  .pg-chest-gem { transform-origin: 24px 19px; animation: pg-halo-float 2.3s ease-in-out infinite; }
+
+  /* 9. Hint Spark */
+  .pg-bulb-rays { transform-origin: 24px 19px; animation: pg-rays-pulse 2.2s ease-in-out infinite; }
+  .pg-icon--hint-spark[data-active="true"] .pg-bulb-rays { animation: pg-rays-pulse 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+
+  /* 10. Soul Profile */
+  .pg-prof-halo { transform-origin: 24px 11px; animation: pg-halo-float 2.6s ease-in-out infinite; }
+  .pg-prof-body { transform-origin: 24px 30px; transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-icon--soul-profile:hover .pg-prof-body,
+  .pg-trigger:hover .pg-prof-body { transform: translateY(-1.5px) scale(1.05); }
+
+  /* 11. Soul Key Google */
+  .pg-key-turn { transform-origin: 18px 24px; transition: transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .pg-icon--soul-key-google:hover .pg-key-turn,
+  .pg-trigger:hover .pg-key-turn { transform: rotate(-16deg) scale(1.06); }
+}
+
+@keyframes pg-soul-bob {
+  0%, 100% { transform: translateY(0) scaleX(1) scaleY(1); }
+  45% { transform: translateY(-2.6px) scaleX(0.95) scaleY(1.06); }
+  80% { transform: translateY(0.8px) scaleX(1.04) scaleY(0.96); }
+}
+@keyframes pg-soft-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes pg-star-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(1.22) rotate(16deg); opacity: 0.8; }
+}
+@keyframes pg-halo-float {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-2.4px); opacity: 0.85; }
+}
+@keyframes pg-wing-l {
+  0%, 100% { transform: rotate(0deg); }
+  45% { transform: rotate(-14deg); }
+}
+@keyframes pg-wing-r {
+  0%, 100% { transform: rotate(0deg); }
+  45% { transform: rotate(14deg); }
+}
+@keyframes pg-tail-wag {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(14deg); }
+}
+@keyframes pg-flame-squash {
+  0%, 100% { transform: scaleX(1) scaleY(1); }
+  38% { transform: scaleX(0.93) scaleY(1.07); }
+  72% { transform: scaleX(1.05) scaleY(0.95); }
+}
+@keyframes pg-spark-rise {
+  0% { transform: translateY(4px) scale(0.7); opacity: 0; }
+  35% { opacity: 1; }
+  100% { transform: translateY(-6px) scale(1.08); opacity: 0; }
+}
+@keyframes pg-rays-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+}

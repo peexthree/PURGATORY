@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Crown, Trophy } from 'lucide-react';
 import type { LeaderboardResponse, Locale } from '@/db/types';
+import { LeaderboardTrophyIcon, VerdictCrownIcon } from './icons';
 
 interface LeaderboardPanelProps {
   setId: number;
@@ -83,7 +83,7 @@ export function LeaderboardPanel({
       {myRank !== null && myRank !== undefined ? (
         <div className="cel-subcard flex items-center justify-between rounded-xl border-[#fcd34d]/50 px-3.5 py-2 text-xs">
           <span className="font-mono-tech flex items-center gap-1.5 text-[#c2b8de] uppercase">
-            <Trophy className="h-3.5 w-3.5 text-[#fcd34d]" />
+            <LeaderboardTrophyIcon size={18} />
             {locale === 'ru' ? 'Твоя позиция' : 'Your Rank'}
           </span>
           <span className="font-mono-tech text-sm font-extrabold text-[#fcd34d] tabular-nums">
@@ -127,7 +127,7 @@ export function LeaderboardPanel({
                   <span
                     className={`font-mono-tech inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-extrabold tabular-nums ${rankBadgeClass}`}
                   >
-                    {entry.rank === 1 ? <Crown className="h-3.5 w-3.5" /> : entry.rank}
+                    {entry.rank === 1 ? <VerdictCrownIcon size={20} /> : entry.rank}
                   </span>
 
                   <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#433470] bg-[#241b44] text-[11px] font-bold text-[#fcd34d]">

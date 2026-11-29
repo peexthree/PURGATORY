@@ -8,6 +8,7 @@ import { soundFx } from '@/lib/sound';
 import {
   ActionNextIcon,
   CrowdSinnersIcon,
+  EndlessFlameIcon,
   RarePearlIcon,
   TacticWingsX2Icon,
 } from './icons';
@@ -243,8 +244,9 @@ export function AftermathDossier({
               </span>
             ) : null}
             {weighingDone && aftermath.redemptionBonus ? (
-              <span className="rounded bg-[#a7f3d0]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#a7f3d0]">
-                {locale === 'ru' ? '🔥 Искупление -12%' : '🔥 Redemption -12%'}
+              <span className="inline-flex items-center gap-1 rounded bg-[#a7f3d0]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#a7f3d0]">
+                <EndlessFlameIcon size={14} />
+                <span>{locale === 'ru' ? 'Искупление -12%' : 'Redemption -12%'}</span>
               </span>
             ) : null}
             {weighingDone && aftermath.blitzBonus ? (
