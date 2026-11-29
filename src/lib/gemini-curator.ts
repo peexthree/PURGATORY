@@ -17,6 +17,28 @@ function getModelName(): string {
   return process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 }
 
+async function generateStructuredJson<T>(
+  prompt: string,
+  schema: Record<string, unknown>,
+): Promise<T> {
+  const ai = getGeminiClient();
+  const model = getModelName();
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: prompt,
+    config: {
+      responseMimeType: 'application/json',
+      responseJsonSchema: schema,
+    },
+  });
+
+  const rawText = response.text;
+  if (!rawText) {
+    throw new Error('Gemini returned empty output');
+  }
+  return JSON.parse(rawText) as T;
+}
 function clampPrior(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0.02;
@@ -28,9 +50,6 @@ export async function generateNextDailySetWithGemini(params: {
   dateUtc: string;
   recentThemes: string[];
 }): Promise<GeneratedDailySetInput> {
-  const ai = getGeminiClient();
-  const model = getModelName();
-
   const prompt = `You are the Chief Game Designer for "PURGATORY // ЧИСТИЛИЩЕ" — a reverse-Family-Feud trivia game where players try to give VALID but RARE answers (avoiding obvious crowd traps).
 Generate 1 complete Daily Trial (Case #${params.caseNumber} for ${params.dateUtc}).
 Avoid repeating these recent themes: ${params.recentThemes.join(', ') || 'None'}.
@@ -97,27 +116,11 @@ Requirements:
     required: ['themeEn', 'themeRu', 'questions'],
   };
 
-  const interaction = await ai.interactions.create({
-    model,
-    input: prompt,
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema,
-    },
-  });
-
-  const rawText = interaction.output_text;
-  if (!rawText) {
-    throw new Error('Gemini returned empty output when generating daily set');
-  }
-
-  const parsed = JSON.parse(rawText) as {
+  const parsed = await generateStructuredJson<{
     themeEn: string;
     themeRu: string;
     questions: GeneratedDailySetInput['questions'];
-  };
+  }>(prompt, schema);
 
   if (!Array.isArray(parsed.questions) || parsed.questions.length !== 7) {
     throw new Error(`Expected 7 questions, got ${parsed.questions?.length ?? 0}`);
@@ -155,8 +158,6 @@ export async function curateUnmatchedWithGemini(
   items: UnmatchedInputRecord[],
 ): Promise<CurationAction[]> {
   if (items.length === 0) return [];
-  const ai = getGeminiClient();
-  const model = getModelName();
 
   const compactPayload = items.map((item) => ({
     unmatchedId: item.id,
@@ -206,21 +207,7 @@ ${JSON.stringify(compactPayload)}`;
     required: ['decisions'],
   };
 
-  const interaction = await ai.interactions.create({
-    model,
-    input: prompt,
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema,
-    },
-  });
-
-  const rawText = interaction.output_text;
-  if (!rawText) return [];
-
-  const parsed = JSON.parse(rawText) as {
+  const parsed = await generateStructuredJson<{
     decisions: Array<{
       unmatchedId: number;
       action: 'add_synonym' | 'create_answer' | 'reject';
@@ -233,7 +220,7 @@ ${JSON.stringify(compactPayload)}`;
       priorEn?: number;
       priorRu?: number;
     }>;
-  };
+  }>(prompt, schema);
 
   const itemMap = new Map(items.map((i) => [i.id, i]));
   const actions: CurationAction[] = [];
@@ -287,9 +274,6 @@ export async function generateDailyDispatchWithGemini(params: {
   themeRu: string;
   statsSummary: string;
 }): Promise<DailyDispatchResult> {
-  const ai = getGeminiClient();
-  const model = getModelName();
-
   const prompt = `You are the AI Oracle for "PURGATORY // ЧИСТИЛИЩЕ" (players outthink the crowd by finding rare valid answers under a 30s Blitz timer).
 Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
 1) "motto": Short memorable phrase or psychological insight for the top banner (max 110 chars each).
@@ -309,30 +293,14 @@ Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
     required: ['mottoEn', 'mottoRu', 'oracleTipEn', 'oracleTipRu', 'digestEn', 'digestRu'],
   };
 
-  const interaction = await ai.interactions.create({
-    model,
-    input: prompt,
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema,
-    },
-  });
-
-  const rawText = interaction.output_text;
-  if (!rawText) {
-    throw new Error('Gemini returned empty output for daily dispatch');
-  }
-
-  const parsed = JSON.parse(rawText) as {
+  const parsed = await generateStructuredJson<{
     mottoEn?: string;
     mottoRu?: string;
     oracleTipEn?: string;
     oracleTipRu?: string;
     digestEn?: string;
     digestRu?: string;
-  };
+  }>(prompt, schema);
   if (!parsed.mottoEn || !parsed.mottoRu) {
     throw new Error('Gemini daily dispatch missing motto fields');
   }
@@ -350,5 +318,137 @@ Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
       en: (parsed.digestEn ?? '').trim().slice(0, 220),
       ru: (parsed.digestRu ?? '').trim().slice(0, 220),
     },
+  };
+}
+
+export interface AppealJudgment {
+  granted: boolean;
+  matchedCanonicalId: number | null;
+  newCanonicalEn: string;
+  newCanonicalRu: string;
+  judgeCommentEn: string;
+  judgeCommentRu: string;
+}
+
+export async function judgeAppealWithGemini(params: {
+  promptEn: string;
+  promptRu: string;
+  categoryType: string;
+  rawInput: string;
+  locale: 'en' | 'ru';
+  existingCanonicals: Array<{
+    id: number;
+    canonicalEn: string;
+    canonicalRu: string;
+  }>;
+}): Promise<AppealJudgment> {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!apiKey) {
+    // Graceful local/test fallback when Gemini API key is not configured
+    const clean = params.rawInput.trim();
+    const looksPlausible = clean.length >= 3 && !/[0-9]{4,}|asdf|qwerty|test/i.test(clean);
+    return {
+      granted: looksPlausible,
+      matchedCanonicalId: null,
+      newCanonicalEn: clean,
+      newCanonicalRu: clean,
+      judgeCommentEn: looksPlausible
+        ? `Bold, mortal—"${clean}" is technically valid. The High Court grants +1350 Grace.`
+        : `Pathetic excuse, mortal. Double Sin upon your soul.`,
+      judgeCommentRu: looksPlausible
+        ? `Дерзко, смертный, но «${clean}» технически верно. +1350 Благодати.`
+        : `Жалкая отговорка, смертный — двойной Грех.`,
+    };
+  }
+
+  const ai = getGeminiClient();
+  const model = getModelName();
+
+  const existingList = params.existingCanonicals
+    .slice(0, 20)
+    .map((c) => `id=${c.id}: "${c.canonicalEn}" / "${c.canonicalRu}"`)
+    .join('; ');
+
+  const prompt = `You are the High Court Judge of "PURGATORY // ЧИСТИЛИЩЕ".
+A mortal is appealing a rejected answer in a reverse-Family-Feud trivia trial.
+
+Question (EN): "${params.promptEn}"
+Question (RU): "${params.promptRu}"
+Category: ${params.categoryType}
+Player's appealed answer (${params.locale.toUpperCase()}): "${params.rawInput}"
+Existing accepted answers: ${existingList || 'None'}
+
+Rules for judgment:
+- GRANT (granted=true) if the player's answer is a genuinely valid, real-world, non-gibberish answer to the question (even if rare, clever, niche, or a synonym/variant of an existing answer).
+- If it is a synonym/spelling variant of an existing answer, set matchedCanonicalId to that answer's numeric id. Otherwise set matchedCanonicalId to null and provide clean normalized newCanonicalEn and newCanonicalRu.
+- DENY (granted=false) if it is gibberish, off-topic, too vague/nonsensical, or invalid for the prompt.
+- Write a short, dramatic, witty 1-sentence verdict in BOTH English (judgeCommentEn) and Russian (judgeCommentRu) in Purgatory High Court style (max 140 chars each).
+  Example granted RU: "Дерзко, смертный, но технически верно. +1350 Благодати."
+  Example denied RU: "Жалкая отговорка — двойной Грех."`;
+
+  const schema = {
+    type: 'object',
+    properties: {
+      granted: { type: 'boolean' },
+      matchedCanonicalId: { type: ['integer', 'null'] },
+      newCanonicalEn: { type: 'string' },
+      newCanonicalRu: { type: 'string' },
+      judgeCommentEn: { type: 'string' },
+      judgeCommentRu: { type: 'string' },
+    },
+    required: [
+      'granted',
+      'matchedCanonicalId',
+      'newCanonicalEn',
+      'newCanonicalRu',
+      'judgeCommentEn',
+      'judgeCommentRu',
+    ],
+  };
+
+  const interaction = await ai.interactions.create({
+    model,
+    input: prompt,
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema,
+    },
+  });
+
+  const rawText = interaction.output_text;
+  if (!rawText) {
+    throw new Error('Gemini returned empty output for appeal');
+  }
+
+  const parsed = JSON.parse(rawText) as Partial<AppealJudgment>;
+  const validIds = new Set(params.existingCanonicals.map((c) => c.id));
+  const matchedId =
+    typeof parsed.matchedCanonicalId === 'number' && validIds.has(parsed.matchedCanonicalId)
+      ? parsed.matchedCanonicalId
+      : null;
+
+  return {
+    granted: Boolean(parsed.granted),
+    matchedCanonicalId: matchedId,
+    newCanonicalEn: (parsed.newCanonicalEn || params.rawInput).trim().slice(0, 80),
+    newCanonicalRu: (parsed.newCanonicalRu || params.rawInput).trim().slice(0, 80),
+    judgeCommentEn: (
+      parsed.judgeCommentEn ||
+      (parsed.granted
+        ? 'Bold, mortal, yet technically valid. +1350 Grace.'
+        : 'Pathetic excuse — double Sin.')
+    )
+      .trim()
+      .slice(0, 180),
+    judgeCommentRu: (
+      parsed.judgeCommentRu ||
+      (parsed.granted
+        ? 'Дерзко, смертный, но технически верно. +1350 Благодати.'
+        : 'Жалкая отговорка — двойной Грех.')
+    )
+      .trim()
+      .slice(0, 180),
   };
 }
