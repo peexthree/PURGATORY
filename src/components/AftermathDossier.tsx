@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
+import { PurgatorySpinner } from './PurgatoryLoader';
 import type { Locale, RoundAftermath } from '@/db/types';
 import type { UiStrings } from '@/lib/i18n';
 import { getMascotQuip, type MascotQuip } from '@/lib/quips';
@@ -223,7 +224,8 @@ export function AftermathDossier({
             </motion.div>
           ) : (
             <div className="font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 border-[#433470] bg-[#1b1433] px-3.5 py-2 text-xs font-extrabold tracking-[0.14em] text-[#fcd34d] uppercase shadow-[0_3px_0_#140c24]">
-              <span className="animate-pulse">
+              <PurgatorySpinner size={16} />
+              <span>
                 {locale === 'ru' ? 'ВЗВЕШИВАНИЕ...' : 'WEIGHING SOUL...'}
               </span>
             </div>
@@ -541,11 +543,13 @@ export function AftermathDossier({
               }}
               className="pg-trigger tap-target font-mono-tech shrink-0 rounded-xl border-2 border-[#140c24] bg-[#fb4d58] px-3.5 py-2 text-xs font-extrabold tracking-[0.06em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#ff6670] disabled:opacity-50"
             >
-              {bargainLoading
-                ? '...'
-                : locale === 'ru'
-                  ? 'ПРИНЯТЬ (+18% ГРЕХА)'
-                  : 'ACCEPT (+18% SIN)'}
+              {bargainLoading ? (
+                <PurgatorySpinner size={14} />
+              ) : locale === 'ru' ? (
+                'ПРИНЯТЬ (+18% ГРЕХА)'
+              ) : (
+                'ACCEPT (+18% SIN)'
+              )}
             </button>
           </div>
         </div>

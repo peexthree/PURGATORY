@@ -45,6 +45,7 @@ import { FinalDossierReport } from './FinalDossierReport';
 import { GlobalInsightsDashboard } from './GlobalInsightsDashboard';
 import { InterrogationConsole } from './InterrogationConsole';
 import { LeaderboardPanel } from './LeaderboardPanel';
+import { PurgatoryLoader } from './PurgatoryLoader';
 import { PurgatoryRealmBar } from './PurgatoryRealmBar';
 import { RoomLobbyDialog, type StreamerRoomState } from './RoomLobbyDialog';
 import { TIER_STYLES, TierIcon } from './TierBadge';
@@ -1513,11 +1514,18 @@ export function RedactedGame() {
         ) : null}
 
         {loading && !data ? (
-          <div className="cel-card rounded-2xl p-8 text-center">
-            <div className="font-mono-tech text-xs tracking-[0.16em] text-[#fcd34d] uppercase">
-              WEIGHING THE SCALES...
-            </div>
-          </div>
+          <PurgatoryLoader
+            label={
+              locale === 'ru'
+                ? 'ПОИСК ИСПЫТАНИЯ'
+                : 'WEIGHING THE SCALES'
+            }
+            sublabel={
+              locale === 'ru'
+                ? 'Подготавливаем 7 испытаний Чистилища...'
+                : 'Preparing 7 Purgatory trials...'
+            }
+          />
         ) : loadError ? (
           <div className="cel-card rounded-2xl border-[#fb4d58]/70 p-6 text-center text-sm text-[#fb4d58]">
             {loadError}

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { PurgatorySpinner } from './PurgatoryLoader';
 import type { InterceptHint, Locale } from '@/db/types';
 import type { FuzzySuggestion } from '@/lib/matching';
 import type { UiStrings } from '@/lib/i18n';
@@ -320,7 +321,13 @@ export function InterrogationConsole({
             </div>
           </div>
           <span className="font-mono-tech ml-1.5 shrink-0 rounded-md border border-[#433470] bg-[#1b1433] px-1.5 py-0.5 text-[10px] font-bold text-[#fcd34d]">
-            {interceptAvailable ? '1/1' : '0/1'}
+            {interceptLoading ? (
+              <PurgatorySpinner size={12} />
+            ) : interceptAvailable ? (
+              '1/1'
+            ) : (
+              '0/1'
+            )}
           </span>
         </button>
 
@@ -398,7 +405,13 @@ export function InterrogationConsole({
             onClick={() => void onAcceptSight5Bargain()}
             className="pg-trigger font-mono-tech shrink-0 rounded-lg border border-[#140c24] bg-[#fb4d58] px-2.5 py-1 text-[10px] font-extrabold text-[#fdf8ef] uppercase shadow-[0_2px_0_#140c24] hover:bg-[#ff6670] disabled:opacity-50 sm:text-xs"
           >
-            {bargainLoading ? '...' : locale === 'ru' ? 'ВСКРЫТЬ 5' : 'REVEAL 5'}
+            {bargainLoading ? (
+              <PurgatorySpinner size={14} />
+            ) : locale === 'ru' ? (
+              'ВСКРЫТЬ 5'
+            ) : (
+              'REVEAL 5'
+            )}
           </button>
         </div>
       ) : null}
@@ -500,7 +513,11 @@ export function InterrogationConsole({
                 : 'bg-[#fdf8ef] text-[#140c24] hover:bg-white disabled:bg-[#fdf8ef]/35'
             } disabled:cursor-not-allowed`}
           >
-            <SubmitSealIcon size={28} className="shrink-0" />
+            {submitting ? (
+              <PurgatorySpinner size={22} />
+            ) : (
+              <SubmitSealIcon size={28} className="shrink-0" />
+            )}
             <span className="hidden sm:inline">
               {submitting ? copy.submittingBtn : copy.submitBtn}
             </span>

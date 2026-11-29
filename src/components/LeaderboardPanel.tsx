@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { LeaderboardResponse, Locale } from '@/db/types';
 import { LeaderboardTrophyIcon, VerdictCrownIcon } from './icons';
+import { PurgatoryLoader } from './PurgatoryLoader';
 
 interface LeaderboardPanelProps {
   setId: number;
@@ -93,9 +94,10 @@ export function LeaderboardPanel({
       ) : null}
 
       {loading && !data ? (
-        <div className="cel-subcard rounded-xl py-8 text-center font-mono-tech text-xs text-[#c2b8de] uppercase">
-          {locale === 'ru' ? 'Загрузка рейтинга...' : 'Loading leaderboard...'}
-        </div>
+        <PurgatoryLoader
+          compact
+          label={locale === 'ru' ? 'Загрузка рейтинга' : 'Loading leaderboard'}
+        />
       ) : entries.length === 0 ? (
         <div className="cel-subcard rounded-xl py-8 text-center text-xs text-[#c2b8de]">
           {locale === 'ru'
