@@ -92,6 +92,7 @@ export function RedactedGame() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [duelTarget, setDuelTarget] = useState<number | null>(null);
@@ -167,6 +168,13 @@ export function RedactedGame() {
         const json = (await res.json()) as DailyApiPayload;
         setData(json);
         setActiveIntercept(json.activeIntercept);
+        if (
+          json.submissions.length === 0 &&
+          typeof window !== 'undefined' &&
+          !window.localStorage.getItem('purgatory_onboarded')
+        ) {
+          setWelcomeOpen(true);
+        }
 
         // Keep html[lang] synced for accessibility & screen readers
         document.documentElement.lang = locale;
@@ -504,8 +512,17 @@ export function RedactedGame() {
         <div className="flex items-center gap-1.5 sm:gap-2">
           {profile && profile.currentStreak > 0 ? (
             <div
-              title={copy.streakLabel}
-              className="font-mono-tech inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-sm font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-11 sm:px-3"
+              title={
+                locale === 'ru'
+                  ? 'Серия дней: сколько дней подряд вы проходите суд без пропусков'
+                  : 'Daily Streak: consecutive days cleared without missing'
+              }
+              data-tip={
+                locale === 'ru'
+                  ? 'Серия дней подряд без пропусков'
+                  : 'Consecutive days cleared'
+              }
+              className="pg-tip pg-tip-bottom font-mono-tech inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-sm font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-11 sm:px-3"
             >
               <StreakFlameIcon size={26} active />
               <span>{profile.currentStreak}</span>
@@ -515,7 +532,17 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={toggleLocale}
-            className="icon-btn-touch font-mono-tech inline-flex h-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-xs font-bold tracking-[0.1em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356] sm:h-11 sm:px-3.5"
+            title={
+              locale === 'ru'
+                ? 'Переключить язык (RU / EN). У каждого языка своя статистика толпы'
+                : 'Switch language (EN / RU). Each language has its own crowd pool'
+            }
+            data-tip={
+              locale === 'ru'
+                ? 'Язык (у RU и EN своя статистика толпы)'
+                : 'Language (EN & RU have separate crowd pools)'
+            }
+            className="pg-tip pg-tip-bottom icon-btn-touch font-mono-tech inline-flex h-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-xs font-bold tracking-[0.1em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356] sm:h-11 sm:px-3.5"
             aria-label="Switch language"
           >
             {locale === 'en' ? 'RU' : 'EN'}
@@ -524,8 +551,10 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={toggleMute}
+            title={locale === 'ru' ? 'Включить или выключить звук' : 'Toggle sound effects'}
+            data-tip={locale === 'ru' ? 'Звуковые эффекты' : 'Sound effects'}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
           >
             {muted ? <SoundOffIcon size={30} /> : <SoundOnIcon size={30} active />}
           </button>
@@ -533,8 +562,18 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={() => setArchiveOpen(true)}
+            title={
+              locale === 'ru'
+                ? 'Архив судов: сыграть в любое из 30 прошлых дел'
+                : 'Trial Archive: play any of the 30 daily cases'
+            }
+            data-tip={
+              locale === 'ru'
+                ? 'Архив: все 30 дел'
+                : 'Archive: all 30 cases'
+            }
             aria-label={copy.archiveTitle}
-            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
           >
             <BookOfFatesIcon size={30} />
           </button>
@@ -542,8 +581,18 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={() => setStatsOpen(true)}
+            title={
+              locale === 'ru'
+                ? 'Книга судеб: ваша статистика, мировая сводка и вход через Google'
+                : 'Soul Ledger: your stats, global telemetry & Google Sign-In'
+            }
+            data-tip={
+              locale === 'ru'
+                ? 'Статистика и вход через Google'
+                : 'Stats & Google Sign-In'
+            }
             aria-label={copy.statsTitle}
-            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
           >
             <OracleStatsIcon size={30} />
           </button>
@@ -551,8 +600,14 @@ export function RedactedGame() {
           <button
             type="button"
             onClick={() => setRulesOpen(true)}
+            title={
+              locale === 'ru'
+                ? 'Как играть: подробные правила и подсказки'
+                : 'How to Play: detailed rules & guide'
+            }
+            data-tip={locale === 'ru' ? 'Как играть (правила)' : 'How to Play (Rules)'}
             aria-label={copy.rulesTitle}
-            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
           >
             <ScrollGuideIcon size={30} />
           </button>
@@ -662,6 +717,90 @@ export function RedactedGame() {
       </main>
 
       {/* Native <dialog> Modals */}
+      <DossierDialog
+        open={welcomeOpen}
+        onClose={() => {
+          setWelcomeOpen(false);
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('purgatory_onboarded', '1');
+          }
+        }}
+        title={
+          locale === 'ru'
+            ? 'ДОБРО ПОЖАЛОВАТЬ В ЧИСТИЛИЩЕ'
+            : 'WELCOME TO PURGATORY'
+        }
+        closeLabel={copy.closeBtn}
+      >
+        <div className="space-y-3 text-sm text-[#fdf8ef]">
+          <p className="leading-relaxed text-[#c2b8de]">
+            {locale === 'ru'
+              ? 'Это ежедневная игра на оригинальность. Здесь НЕЛЬЗЯ отвечать как большинство — нужно угадать точный, но максимально редкий факт.'
+              : 'This is a daily reverse-crowd trivia trial. Do NOT give the obvious answer — find a valid fact the crowd forgot.'}
+          </p>
+
+          <div className="cel-subcard rounded-xl p-3">
+            <div className="font-mono-tech text-[11px] font-bold tracking-[0.1em] text-[#fcd34d] uppercase">
+              {locale === 'ru' ? 'Пример на пальцах' : 'Quick Example'}
+            </div>
+            <p className="mt-1 text-xs text-[#c2b8de]">
+              {locale === 'ru'
+                ? 'Вопрос: «Страна без выхода к морю».'
+                : 'Prompt: "Name a landlocked country".'}
+            </p>
+            <div className="mt-2 grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
+              <div className="rounded-lg border border-[#fb4d58]/50 bg-[#fb4d58]/15 px-2.5 py-1.5 text-[#fb4d58]">
+                {locale === 'ru'
+                  ? '❌ «Швейцария» (19% толпы) → мало очков и +Грех'
+                  : '❌ "Switzerland" (19% crowd) → low points + Sin'}
+              </div>
+              <div className="rounded-lg border border-[#a7f3d0]/50 bg-[#a7f3d0]/15 px-2.5 py-1.5 text-[#a7f3d0]">
+                {locale === 'ru'
+                  ? '✅ «Бутан» (1.2% толпы) → до +1 500 Благодати!'
+                  : '✅ "Bhutan" (1.2% crowd) → up to +1,500 Grace!'}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+            <div className="cel-subcard rounded-xl p-3">
+              <div className="font-mono-tech font-bold text-[#fcd34d] uppercase">
+                {locale === 'ru' ? '👁 Око Пророка (1× за суд)' : '👁 Divine Sight (1×)'}
+              </div>
+              <p className="mt-1 text-[#c2b8de]">
+                {locale === 'ru'
+                  ? 'Покажет Топ-3 самых популярных ответа с масками, чтобы вы в них не попали.'
+                  : 'Reveals masked Top-3 crowd traps so you can avoid them.'}
+              </p>
+            </div>
+            <div className="cel-subcard rounded-xl p-3">
+              <div className="font-mono-tech font-bold text-[#fb4d58] uppercase">
+                {locale === 'ru' ? '⚡ Вера ×2 (1× за суд)' : '⚡ Faith ×2 (1×)'}
+              </div>
+              <p className="mt-1 text-[#c2b8de]">
+                {locale === 'ru'
+                  ? 'Удвоит очки, если ответ реже 10%. Но если ≥10% или ошибка — сгорите в 0!'
+                  : 'Doubles Grace if <10% rarity. ≥10% or miss burns the round to 0!'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundFx.click(muted);
+              setWelcomeOpen(false);
+              if (typeof window !== 'undefined') {
+                window.localStorage.setItem('purgatory_onboarded', '1');
+              }
+            }}
+            className="pg-trigger tap-target font-mono-tech mt-1 w-full rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-3 text-sm font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073]"
+          >
+            {locale === 'ru' ? 'ПОНЯТНО, НАЧАТЬ СУД!' : 'GOT IT, BEGIN TRIAL!'}
+          </button>
+        </div>
+      </DossierDialog>
+
       <DossierDialog
         open={rulesOpen}
         onClose={() => setRulesOpen(false)}

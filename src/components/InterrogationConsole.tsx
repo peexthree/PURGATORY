@@ -124,7 +124,19 @@ export function InterrogationConsole({
             {categoryLabel}
           </span>
           {answerPoolSize && answerPoolSize > 0 ? (
-            <span className="font-mono-tech rounded-lg border border-[#433470] bg-[#1b1433] px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-[#67e8f9] uppercase sm:py-1 sm:text-[11px]">
+            <span
+              title={
+                locale === 'ru'
+                  ? 'Сколько всего правильных ответов есть в словаре для этого вопроса'
+                  : 'Total valid answers in the dictionary for this trial'
+              }
+              data-tip={
+                locale === 'ru'
+                  ? `В словаре ${answerPoolSize} верных ответов`
+                  : `${answerPoolSize} valid answers in dictionary`
+              }
+              className="pg-tip font-mono-tech rounded-lg border border-[#433470] bg-[#1b1433] px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-[#67e8f9] uppercase sm:py-1 sm:text-[11px]"
+            >
               {locale === 'ru' ? `БАЗА: ${answerPoolSize}` : `POOL: ${answerPoolSize}`}
             </span>
           ) : null}
@@ -134,8 +146,18 @@ export function InterrogationConsole({
           <button
             type="button"
             onClick={toggleBlitz}
+            title={
+              locale === 'ru'
+                ? 'Режим на время: 30 секунд на раздумье (для азарта)'
+                : 'Blitz timer: 30s countdown per trial (optional challenge)'
+            }
+            data-tip={
+              locale === 'ru'
+                ? 'Таймер 30 сек на раунд (опционально)'
+                : 'Optional 30s timer per trial'
+            }
             aria-pressed={blitzEnabled}
-            className={`font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
+            className={`pg-tip font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
               blitzEnabled
                 ? blitzSeconds <= 8
                   ? 'bg-[#fb4d58] text-[#fdf8ef]'
@@ -157,8 +179,18 @@ export function InterrogationConsole({
             <button
               type="button"
               onClick={() => setShowHint((v) => !v)}
+              title={
+                locale === 'ru'
+                  ? 'Показать подсказку, какие ответы засчитываются в этом вопросе'
+                  : 'Show hint about what counts as a valid answer'
+              }
+              data-tip={
+                locale === 'ru'
+                  ? 'Подсказка по правилам этого вопроса'
+                  : 'Show question hint'
+              }
               aria-expanded={showHint}
-              className="pg-trigger font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] bg-[#241b44] px-2 py-1 text-[11px] font-bold text-[#c2b8de] shadow-[0_2px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:text-[#fdf8ef] sm:px-2.5 sm:py-1.5 sm:text-xs"
+              className="pg-tip pg-trigger font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] bg-[#241b44] px-2 py-1 text-[11px] font-bold text-[#c2b8de] shadow-[0_2px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:text-[#fdf8ef] sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
               <ScrollGuideIcon size={24} />
               <span className="hidden sm:inline">{copy.hintToggle}</span>
@@ -231,7 +263,17 @@ export function InterrogationConsole({
           type="button"
           onClick={onTriggerIntercept}
           disabled={!interceptAvailable || interceptLoading || Boolean(activeIntercept)}
-          className={`pg-trigger tap-target flex items-center justify-between rounded-xl border-2 px-2 py-1.5 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
+          title={
+            locale === 'ru'
+              ? '1 раз за суд: откроет Топ-3 самых частых ответа толпы (с масками), чтобы вы в них не попали'
+              : '1x per trial: reveals masked Top-3 crowd traps so you can avoid them'
+          }
+          data-tip={
+            locale === 'ru'
+              ? 'Откроет Топ-3 частых ответа, которых нужно избегать'
+              : 'Reveals Top-3 crowd traps to avoid'
+          }
+          className={`pg-tip pg-trigger tap-target flex items-center justify-between rounded-xl border-2 px-2 py-1.5 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
             activeIntercept
               ? 'border-[#140c24] bg-[#fcd34d]/18 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
               : interceptAvailable
@@ -268,8 +310,18 @@ export function InterrogationConsole({
           type="button"
           onClick={onToggleOverdrive}
           disabled={!overdriveAvailable}
+          title={
+            locale === 'ru'
+              ? '1 раз за суд: удвоит очки, если ответ реже 10%. При ≥10% или ошибке вы получите 0 и +Грех!'
+              : '1x per trial: doubles Grace if <10% rarity. ≥10% or miss burns the round to 0 + Sin!'
+          }
+          data-tip={
+            locale === 'ru'
+              ? 'Риск ×2: если <10% → удвоение, иначе 0 и +Грех'
+              : 'Risk ×2: <10% doubles Grace, else 0 + Sin'
+          }
           aria-pressed={overdriveArmed}
-          className={`pg-trigger tap-target flex items-center justify-between rounded-xl border-2 px-2 py-1.5 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
+          className={`pg-tip pg-trigger tap-target flex items-center justify-between rounded-xl border-2 px-2 py-1.5 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
             overdriveArmed
               ? 'border-[#140c24] bg-[#fcd34d]/20 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
               : overdriveAvailable
@@ -347,6 +399,13 @@ export function InterrogationConsole({
 
       {/* Inline Answer Form */}
       <form onSubmit={handleSubmit} className="mt-2 sm:mt-5">
+        {roundIndex === 1 ? (
+          <p className="mb-2 rounded-lg border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2.5 py-1.5 text-[11px] text-[#fde68a] sm:text-xs">
+            {locale === 'ru'
+              ? '💡 Совет: НЕ пишите очевидное — вспоминайте самый редкий, но точный ответ.'
+              : '💡 Tip: Do NOT pick the obvious answer — aim for the rarest valid fact.'}
+          </p>
+        ) : null}
         <label
           htmlFor={inputId}
           className="font-mono-tech mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#c2b8de] uppercase sm:mb-2 sm:text-[11px]"

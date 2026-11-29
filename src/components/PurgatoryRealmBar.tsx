@@ -46,7 +46,19 @@ export function PurgatoryRealmBar({
       className="cel-card rounded-2xl p-2 sm:p-4"
     >
       {/* Living Hell <-> Purgatory <-> Heaven Soul Spectrum */}
-      <div className="cel-subcard mb-2 rounded-xl px-2.5 py-1.5 sm:mb-3 sm:px-3.5 sm:py-2.5">
+      <div
+        title={
+          copy.realmHell === 'ПЕКЛО'
+            ? 'Положение души: редкие ответы ведут к 7-му Небу, банальные (≥18%) и ошибки — в Пекло'
+            : 'Soul position: rare answers lift to 7th Heaven; obvious (≥18%) and misses pull to Inferno'
+        }
+        data-tip={
+          copy.realmHell === 'ПЕКЛО'
+            ? 'Редкие ответы → 7-е Небо · Ошибки → Пекло'
+            : 'Rare picks → 7th Heaven · Misses → Inferno'
+        }
+        className="pg-tip cel-subcard mb-2 rounded-xl px-2.5 py-1.5 sm:mb-3 sm:px-3.5 sm:py-2.5"
+      >
         <div className="mb-2 flex items-center justify-between text-[9px] font-bold tracking-[0.12em] uppercase sm:text-[10px]">
           <span className="font-mono-tech inline-flex items-center gap-1.5 text-[#fb4d58]">
             <SinTridentIcon size={24} active={session.threatLevel >= 50} />
@@ -77,7 +89,19 @@ export function PurgatoryRealmBar({
 
       {/* Compact Metrics Row */}
       <div className="grid grid-cols-3 gap-1.5 sm:gap-4">
-        <div className="cel-subcard rounded-xl px-2 py-1 sm:px-3 sm:py-2">
+        <div
+          title={
+            copy.realmHell === 'ПЕКЛО'
+              ? 'Ваши очки. Чем реже правильный ответ, тем больше Благодати (до 1 500 за раунд)'
+              : 'Your score. Rarer valid answers earn more Grace (up to 1,500 per trial)'
+          }
+          data-tip={
+            copy.realmHell === 'ПЕКЛО'
+              ? 'Очки: чем реже ответ, тем больше Благодати'
+              : 'Score: rarer valid answers earn more Grace'
+          }
+          className="pg-tip cel-subcard rounded-xl px-2 py-1 sm:px-3 sm:py-2"
+        >
           <div className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
             {copy.stealthLabel}
           </div>
@@ -86,7 +110,19 @@ export function PurgatoryRealmBar({
           </div>
         </div>
 
-        <div className="cel-subcard rounded-xl px-2 py-1.5 sm:px-3 sm:py-2">
+        <div
+          title={
+            copy.realmHell === 'ПЕКЛО'
+              ? 'Шкала риска (0–100%). Растёт от частых ответов (≥18%) и ошибок. При ≥50% финал будет адским'
+              : 'Risk meter (0–100%). Rises on common crowd answers (≥18%) & misses. ≥50% triggers Infernal verdict'
+          }
+          data-tip={
+            copy.realmHell === 'ПЕКЛО'
+              ? 'Риск (0–100%): растёт от банальностей и ошибок'
+              : 'Risk (0–100%): rises on obvious picks & misses'
+          }
+          className="pg-tip cel-subcard rounded-xl px-2 py-1.5 sm:px-3 sm:py-2"
+        >
           <div className="flex items-center justify-between">
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.threatLabel}
@@ -98,7 +134,19 @@ export function PurgatoryRealmBar({
           </div>
         </div>
 
-        <div className="cel-subcard rounded-xl px-2 py-1.5 sm:px-3 sm:py-2">
+        <div
+          title={
+            copy.realmHell === 'ПЕКЛО'
+              ? 'Множитель серии (до ×1.35): растёт за каждый ответ подряд реже 10% толпы'
+              : 'Streak multiplier (up to ×1.35): grows for consecutive answers <10% crowd share'
+          }
+          data-tip={
+            copy.realmHell === 'ПЕКЛО'
+              ? 'Множитель (до ×1.35) за серию редких ответов <10%'
+              : 'Multiplier (up to ×1.35) for <10% rare streak'
+          }
+          className="pg-tip cel-subcard rounded-xl px-2 py-1.5 sm:px-3 sm:py-2"
+        >
           <div className="flex items-center justify-between">
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.chainLabel}

@@ -228,3 +228,50 @@ dialog.dossier-dialog::backdrop {
     border: 2px solid CanvasText;
   }
 }
+
+/* Crisp cel-shaded hover tooltips on desktop/pointer devices */
+@media (hover: hover) {
+  .pg-tip {
+    position: relative;
+  }
+
+  .pg-tip::before {
+    content: attr(data-tip);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translateX(-50%) translateY(4px);
+    width: max-content;
+    max-width: min(240px, 72vw);
+    padding: 6px 10px;
+    border-radius: 0.65rem;
+    border: 1.5px solid #fcd34d;
+    background: rgba(20, 12, 36, 0.96);
+    color: #fdf8ef;
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    text-align: center;
+    white-space: normal;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 60;
+    transition: opacity 0.14s ease, transform 0.14s ease;
+  }
+
+  .pg-tip-bottom::before {
+    bottom: auto;
+    top: calc(100% + 8px);
+    transform: translateX(-50%) translateY(-4px);
+  }
+
+  .pg-tip:hover::before,
+  .pg-tip:focus-visible::before {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
