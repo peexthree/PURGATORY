@@ -40,6 +40,7 @@ import { InterrogationConsole } from './InterrogationConsole';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { PurgatoryRealmBar } from './PurgatoryRealmBar';
 import { RoomLobbyDialog } from './RoomLobbyDialog';
+import { TIER_STYLES, TierIcon } from './TierBadge';
 import {
   BookOfFatesIcon,
   BrandScalesIcon,
@@ -48,6 +49,7 @@ import {
   SoundOffIcon,
   SoundOnIcon,
   StreakFlameIcon,
+  TacticWingsX2Icon,
 } from './icons';
 
 interface DailyQuestionDto {
@@ -117,6 +119,10 @@ export function RedactedGame() {
   const [bargainLoading, setBargainLoading] = useState(false);
   const [blitzRoundsUsed, setBlitzRoundsUsed] = useState(0);
   const [activeQuip, setActiveQuip] = useState<MascotQuip | null>(null);
+  const [aftermathVerdict, setAftermathVerdict] = useState<{
+    aftermath: RoundAftermath;
+    quip: MascotQuip | null;
+  } | null>(null);
 
   // Endless Purgatory Survival Mode state
   const [endlessActive, setEndlessActive] = useState(false);
@@ -649,6 +655,7 @@ export function RedactedGame() {
       setOverdriveArmed(false);
       setActiveIntercept(null);
       setActiveQuip(null);
+      setAftermathVerdict(null);
       setPendingAftermath(aftermath);
 
       let workingProfile = profile;
@@ -774,6 +781,7 @@ export function RedactedGame() {
     setEndlessMisses(0);
     setEndlessSeenIds([]);
     setEndlessAftermath(null);
+    setAftermathVerdict(null);
     setEndlessFuzzy(null);
     setEndlessGameOver(false);
     void fetchNextEndlessQuestion([]);
@@ -813,6 +821,7 @@ export function RedactedGame() {
       }
       const aftermath = json.aftermath as RoundAftermath;
       setEndlessFuzzy(null);
+      setAftermathVerdict(null);
       setEndlessAftermath(aftermath);
 
       const nextGrace = endlessGrace + aftermath.submission.finalStealth;
@@ -868,6 +877,23 @@ export function RedactedGame() {
       )
     : null;
 
+  const activeVerdictSub = aftermathVerdict?.aftermath.submission ?? null;
+  const isAngelVerdict =
+    activeVerdictSub !== null &&
+    (activeVerdictSub.tier === 'GHOST' ||
+      activeVerdictSub.tier === 'SHADOW' ||
+      activeVerdictSub.tier === 'COVERT');
+  const angelVerdict = isAngelVerdict ? activeVerdictSub : null;
+  const devilVerdict =
+    activeVerdictSub !== null && !isAngelVerdict ? activeVerdictSub : null;
+
+  const angelQuip =
+    (aftermathVerdict?.quip?.speaker === 'angel' ? aftermathVerdict.quip : null) ??
+    (activeQuip?.speaker === 'angel' ? activeQuip : null);
+  const devilQuip =
+    (aftermathVerdict?.quip?.speaker === 'devil' ? aftermathVerdict.quip : null) ??
+    (activeQuip?.speaker === 'devil' ? activeQuip : null);
+
   return (
     <div className="relative min-h-dvh w-full overflow-x-hidden">
       {/* Atmospheric Heaven & Hell Backdrop Artwork */}
@@ -894,7 +920,13 @@ export function RedactedGame() {
         aria-hidden="true"
         className="pointer-events-none fixed top-1/2 left-5 z-0 hidden -translate-y-1/2 flex-col items-center gap-2.5 select-none xl:flex 2xl:left-12"
       >
-        <div className="animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#1e2756] ring-2 ring-[#fcd34d]/50 shadow-[0_8px_0_#140c24,0_0_36px_rgba(252,211,77,0.32)] 2xl:h-44 2xl:w-44">
+        <div
+          className={`animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#1e2756] shadow-[0_8px_0_#140c24,0_0_36px_rgba(252,211,77,0.32)] transition-all 2xl:h-44 2xl:w-44 ${
+            angelVerdict
+              ? 'scale-105 ring-4 ring-[#fcd34d] shadow-[0_8px_0_#140c24,0_0_48px_rgba(252,211,77,0.65)]'
+              : 'ring-2 ring-[#fcd34d]/50'
+          }`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/art/mascot-angel.png"
@@ -905,9 +937,20 @@ export function RedactedGame() {
         <span className="font-mono-tech rounded-full border-2 border-[#140c24] bg-[#fcd34d] px-3 py-0.5 text-[10px] font-extrabold tracking-[0.14em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24]">
           {copy.realmHeaven}
         </span>
-        {activeQuip?.speaker === 'angel' ? (
-          <div className="animate-panel-enter max-w-[180px] rounded-xl border-2 border-[#140c24] bg-[#fdf8ef] px-2.5 py-1.5 text-center text-[11px] font-bold text-[#140c24] shadow-[0_3px_0_#140c24]">
-            {activeQuip.text}
+        {angelVerdict ? (
+          <div
+            className={`animate-stamp-in font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold tracking-[0.12em] uppercase shadow-[0_4px_0_#140c24] ${TIER_STYLES[angelVerdict.tier].border} ${TIER_STYLES[angelVerdict.tier].bg} ${TIER_STYLES[angelVerdict.tier].text}`}
+          >
+            <TierIcon tier={angelVerdict.tier} size={26} />
+            <span>{copy.tierNames[angelVerdict.tier]}</span>
+            {angelVerdict.overdriveUsed ? (
+              <TacticWingsX2Icon size={20} armed />
+            ) : null}
+          </div>
+        ) : null}
+        {angelQuip ? (
+          <div className="animate-panel-enter max-w-[200px] rounded-xl border-2 border-[#140c24] bg-[#fdf8ef] px-3 py-2 text-center text-[11px] font-bold text-[#140c24] shadow-[0_4px_0_#140c24]">
+            {angelQuip.text}
           </div>
         ) : null}
       </div>
@@ -916,7 +959,13 @@ export function RedactedGame() {
         aria-hidden="true"
         className="pointer-events-none fixed top-1/2 right-5 z-0 hidden -translate-y-1/2 flex-col items-center gap-2.5 select-none xl:flex 2xl:right-12"
       >
-        <div className="animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#361529] ring-2 ring-[#fb4d58]/50 shadow-[0_8px_0_#140c24,0_0_36px_rgba(251,77,88,0.32)] 2xl:h-44 2xl:w-44">
+        <div
+          className={`animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#361529] shadow-[0_8px_0_#140c24,0_0_36px_rgba(251,77,88,0.32)] transition-all 2xl:h-44 2xl:w-44 ${
+            devilVerdict
+              ? 'scale-105 ring-4 ring-[#fb4d58] shadow-[0_8px_0_#140c24,0_0_48px_rgba(251,77,88,0.65)]'
+              : 'ring-2 ring-[#fb4d58]/50'
+          }`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/art/mascot-devil.png"
@@ -927,9 +976,20 @@ export function RedactedGame() {
         <span className="font-mono-tech rounded-full border-2 border-[#140c24] bg-[#fb4d58] px-3 py-0.5 text-[10px] font-extrabold tracking-[0.14em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24]">
           {copy.realmHell}
         </span>
-        {activeQuip?.speaker === 'devil' ? (
-          <div className="animate-panel-enter max-w-[180px] rounded-xl border-2 border-[#140c24] bg-[#fb4d58] px-2.5 py-1.5 text-center text-[11px] font-bold text-[#fdf8ef] shadow-[0_3px_0_#140c24]">
-            {activeQuip.text}
+        {devilVerdict ? (
+          <div
+            className={`animate-stamp-in font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold tracking-[0.12em] uppercase shadow-[0_4px_0_#140c24] ${TIER_STYLES[devilVerdict.tier].border} ${TIER_STYLES[devilVerdict.tier].bg} ${TIER_STYLES[devilVerdict.tier].text}`}
+          >
+            <TierIcon tier={devilVerdict.tier} size={26} />
+            <span>{copy.tierNames[devilVerdict.tier]}</span>
+            {devilVerdict.overdriveUsed ? (
+              <TacticWingsX2Icon size={20} armed />
+            ) : null}
+          </div>
+        ) : null}
+        {devilQuip ? (
+          <div className="animate-panel-enter max-w-[200px] rounded-xl border-2 border-[#140c24] bg-[#fb4d58] px-3 py-2 text-center text-[11px] font-bold text-[#fdf8ef] shadow-[0_4px_0_#140c24]">
+            {devilQuip.text}
           </div>
         ) : null}
       </div>
@@ -1104,20 +1164,12 @@ export function RedactedGame() {
                 className="h-full w-full object-cover"
               />
             ) : (
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                className="h-6 w-6 text-[#fcd34d]"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="8.5" r="4" stroke="currentColor" strokeWidth="2.2" />
-                <path
-                  d="M4.5 19.5c1.5-3.4 4.3-5 7.5-5s6 1.6 7.5 5"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                />
-              </svg>
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src="/art/avatar-default.png"
+                alt={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
+                className="h-full w-full object-cover"
+              />
             )}
           </button>
         </div>
@@ -1176,12 +1228,19 @@ export function RedactedGame() {
           <div className="space-y-3">
             {/* Endless Survival Telemetry Bar */}
             <div className="cel-card flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3 sm:p-4">
-              <div>
-                <div className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#fb4d58] uppercase">
-                  {locale === 'ru'
-                    ? '🔥 БЕСКОНЕЧНОЕ ЧИСТИЛИЩЕ'
-                    : '🔥 ENDLESS PURGATORY'}
-                </div>
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/art/mode-endless.png"
+                  alt=""
+                  className="h-10 w-10 shrink-0 rounded-xl border-2 border-[#140c24] bg-[#1b1433] object-cover shadow-[0_2px_0_#140c24]"
+                />
+                <div>
+                  <div className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#fb4d58] uppercase">
+                    {locale === 'ru'
+                      ? 'БЕСКОНЕЧНОЕ ЧИСТИЛИЩЕ'
+                      : 'ENDLESS PURGATORY'}
+                  </div>
                 <div className="font-mono-tech mt-0.5 flex flex-wrap items-center gap-3 text-xs font-extrabold text-[#fdf8ef] sm:text-sm">
                   <span className="text-[#fcd34d]">
                     {copy.stealthLabel}: {endlessGrace.toLocaleString()}
@@ -1198,12 +1257,14 @@ export function RedactedGame() {
                       : `Misses: ${endlessMisses}/3`}
                   </span>
                 </div>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   setEndlessActive(false);
                   setEndlessAftermath(null);
+                  setAftermathVerdict(null);
                   setEndlessGameOver(false);
                 }}
                 className="font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3 py-1.5 text-xs font-bold text-[#fdf8ef] uppercase shadow-[0_2px_0_#140c24] hover:border-[#fcd34d]"
@@ -1219,8 +1280,12 @@ export function RedactedGame() {
                 locale={locale}
                 isFinalRound={endlessGameOver}
                 muted={muted}
+                onWeighingDone={(af, q) =>
+                  setAftermathVerdict({ aftermath: af, quip: q })
+                }
                 onContinue={() => {
                   soundFx.click(muted);
+                  setAftermathVerdict(null);
                   if (endlessGameOver) {
                     setEndlessAftermath(null);
                   } else {
@@ -1232,6 +1297,12 @@ export function RedactedGame() {
               />
             ) : endlessGameOver ? (
               <div className="cel-card animate-panel-enter space-y-4 rounded-2xl p-6 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/art/mode-endless.png"
+                  alt=""
+                  className="mx-auto h-16 w-16 rounded-2xl border-2 border-[#140c24] bg-[#1b1433] object-cover shadow-[0_4px_0_#140c24]"
+                />
                 <div className="font-mono-tech text-xs font-bold tracking-[0.14em] text-[#fb4d58] uppercase">
                   {locale === 'ru' ? 'ДУША ПАЛА В БЕЗДНУ' : 'SOUL CLAIMED BY THE ABYSS'}
                 </div>
@@ -1250,9 +1321,15 @@ export function RedactedGame() {
                   <button
                     type="button"
                     onClick={handleStartEndless}
-                    className="pg-trigger font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-5 py-2.5 text-xs font-extrabold text-[#140c24] uppercase shadow-[0_3px_0_#140c24] hover:bg-[#fde073]"
+                    className="pg-trigger font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-5 py-2.5 text-xs font-extrabold text-[#140c24] uppercase shadow-[0_3px_0_#140c24] hover:bg-[#fde073]"
                   >
-                    {locale === 'ru' ? '🔥 Ещё раз' : '🔥 Play Again'}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/art/mode-endless.png"
+                      alt=""
+                      className="h-4 w-4 rounded-sm object-cover"
+                    />
+                    <span>{locale === 'ru' ? 'Ещё раз' : 'Play Again'}</span>
                   </button>
                   <button
                     type="button"
@@ -1338,8 +1415,12 @@ export function RedactedGame() {
                 onAcceptReplayBargain={() =>
                   handleAcceptBargain('replay', pendingAftermath.submission.roundIndex)
                 }
+                onWeighingDone={(af, q) =>
+                  setAftermathVerdict({ aftermath: af, quip: q })
+                }
                 onContinue={() => {
                   soundFx.click(muted);
+                  setAftermathVerdict(null);
                   setPendingAftermath(null);
                 }}
                 copy={copy}
@@ -1426,24 +1507,12 @@ export function RedactedGame() {
           <div className="cel-subcard flex items-center justify-between gap-3 rounded-xl p-3.5">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] ring-2 ring-[#fcd34d]/60">
-                {authUser?.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={authUser.avatarUrl}
-                    alt={authUser.displayName}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="none" className="h-7 w-7 text-[#fcd34d]">
-                    <circle cx="12" cy="8.5" r="4" stroke="currentColor" strokeWidth="2.2" />
-                    <path
-                      d="M4.5 19.5c1.5-3.4 4.3-5 7.5-5s6 1.6 7.5 5"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                )}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={authUser?.avatarUrl || '/art/avatar-default.png'}
+                  alt={authUser?.displayName || (locale === 'ru' ? 'Странник' : 'Wanderer')}
+                  className="h-full w-full object-cover"
+                />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-base font-bold text-[#fdf8ef]">
@@ -1661,10 +1730,18 @@ export function RedactedGame() {
                   : '⚖️ SEALS OF LIGHT & ABYSS'}
               </span>
               {(profile?.endlessBestRounds ?? 0) > 0 ? (
-                <span className="font-mono-tech text-[10px] font-bold text-[#fb4d58]">
-                  {locale === 'ru'
-                    ? `🔥 Выживание: ${profile?.endlessBestRounds} р.`
-                    : `🔥 Endless: ${profile?.endlessBestRounds} rds`}
+                <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-bold text-[#fb4d58]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/art/mode-endless.png"
+                    alt=""
+                    className="h-3.5 w-3.5 rounded-sm object-cover"
+                  />
+                  <span>
+                    {locale === 'ru'
+                      ? `Выживание: ${profile?.endlessBestRounds} р.`
+                      : `Endless: ${profile?.endlessBestRounds} rds`}
+                  </span>
                 </span>
               ) : null}
             </div>

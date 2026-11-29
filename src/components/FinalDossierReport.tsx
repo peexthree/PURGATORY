@@ -216,7 +216,12 @@ export function FinalDossierReport({
     window.setTimeout(() => setChallengeCopied(false), 2600);
   };
 
-  const isHellVerdict = session.threatLevel >= 50;
+  const verdictSealSrc =
+    session.threatLevel >= 60
+      ? '/art/verdict-seal-hell.png'
+      : session.threatLevel >= 30
+        ? '/art/verdict-seal-purgatory.png'
+        : '/art/verdict-seal-heaven.png';
 
   return (
     <section
@@ -231,11 +236,7 @@ export function FinalDossierReport({
             <div className="animate-stamp-in h-14 w-14 shrink-0 overflow-hidden rounded-full border-2 border-[#140c24] bg-[#1b1433] shadow-[0_4px_0_#140c24] sm:h-16 sm:w-16">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={
-                  isHellVerdict
-                    ? '/art/verdict-seal-hell.png'
-                    : '/art/verdict-seal-heaven.png'
-                }
+                src={verdictSealSrc}
                 alt=""
                 className="h-full w-full object-cover object-center"
               />
@@ -499,7 +500,12 @@ export function FinalDossierReport({
                 onClick={onStartEndless}
                 className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 rounded-md border border-[#fb4d58]/70 bg-[#fb4d58]/18 px-3 py-2 text-xs font-extrabold text-[#fda4af] uppercase transition-colors hover:bg-[#fb4d58]/30"
               >
-                <span>🔥</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/art/mode-endless.png"
+                  alt=""
+                  className="h-4 w-4 rounded-sm object-cover"
+                />
                 <span>
                   {locale === 'ru' ? 'Выживание в Чистилище' : 'Endless Survival'}
                 </span>

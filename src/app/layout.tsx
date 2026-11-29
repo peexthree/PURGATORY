@@ -27,6 +27,13 @@ export const metadata: Metadata = {
   title: 'PURGATORY // ЧИСТИЛИЩЕ — Heaven or Hell Daily Word Trial',
   description:
     '7 daily trials between 7th Heaven and Inferno. Rare answers lift your soul; obvious crowd traps drag you down.',
+  icons: {
+    icon: [
+      { url: '/art/icon.ico', sizes: '32x32' },
+      { url: '/art/icon.png', type: 'image/png', sizes: '512x512' },
+    ],
+    apple: [{ url: '/art/icon.png', sizes: '512x512', type: 'image/png' }],
+  },
   openGraph: {
     title: 'PURGATORY // ЧИСТИЛИЩЕ',
     description:

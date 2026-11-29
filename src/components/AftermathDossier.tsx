@@ -22,6 +22,7 @@ interface AftermathDossierProps {
   bargainAvailable?: boolean;
   bargainLoading?: boolean;
   onAcceptReplayBargain?: () => Promise<void>;
+  onWeighingDone?: (aftermath: RoundAftermath, quip: MascotQuip | null) => void;
   onContinue: () => void;
   copy: UiStrings;
 }
@@ -35,15 +36,12 @@ export function AftermathDossier({
   bargainAvailable = false,
   bargainLoading = false,
   onAcceptReplayBargain,
+  onWeighingDone,
   onContinue,
   copy,
 }: AftermathDossierProps) {
   const { submission, topTraps, rarestGem, totalCrowdPool } = aftermath;
   const style = TIER_STYLES[submission.tier];
-  const isAngelOutcome =
-    submission.tier === 'GHOST' ||
-    submission.tier === 'SHADOW' ||
-    submission.tier === 'COVERT';
   const targetPctNum =
     submission.effectivePopularity !== null
       ? Number((submission.effectivePopularity * 100).toFixed(1))
@@ -52,6 +50,30 @@ export function AftermathDossier({
   const [weighingDone, setWeighingDone] = useState(false);
   const [rollPct, setRollPct] = useState<number>(targetPctNum !== null ? 50.0 : 0);
   const stampedRef = useRef(false);
+  const onWeighingDoneRef = useRef(onWeighingDone);
+  onWeighingDoneRef.current = onWeighingDone;
+
+  const quip: MascotQuip | null = useMemo(() => {
+    if (submission.tier === 'BURNED') return getMascotQuip('burned', locale);
+    if (
+      topTraps.length > 0 &&
+      submission.canonicalAnswerId === topTraps[0].answerId
+    ) {
+      return getMascotQuip('top1_trap', locale);
+    }
+    if (submission.tier === 'GHOST') return getMascotQuip('seraph', locale);
+    if (aftermath.blitzBonus) return getMascotQuip('blitz_fast', locale);
+    return null;
+  }, [
+    submission.tier,
+    submission.canonicalAnswerId,
+    topTraps,
+    aftermath.blitzBonus,
+    locale,
+  ]);
+
+  const quipRef = useRef(quip);
+  quipRef.current = quip;
 
   const skipWeighing = () => {
     if (weighingDone) return;
@@ -60,6 +82,7 @@ export function AftermathDossier({
     if (!stampedRef.current) {
       stampedRef.current = true;
       soundFx.stamp(muted, submission.tier);
+      onWeighingDoneRef.current?.(aftermath, quipRef.current);
     }
   };
 
@@ -94,32 +117,14 @@ export function AftermathDossier({
         if (!stampedRef.current) {
           stampedRef.current = true;
           soundFx.stamp(muted, submission.tier);
+          onWeighingDoneRef.current?.(aftermath, quipRef.current);
         }
       }
     };
 
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [submission.id, submission.tier, targetPctNum, muted]);
-
-  const quip: MascotQuip | null = useMemo(() => {
-    if (submission.tier === 'BURNED') return getMascotQuip('burned', locale);
-    if (
-      topTraps.length > 0 &&
-      submission.canonicalAnswerId === topTraps[0].answerId
-    ) {
-      return getMascotQuip('top1_trap', locale);
-    }
-    if (submission.tier === 'GHOST') return getMascotQuip('seraph', locale);
-    if (aftermath.blitzBonus) return getMascotQuip('blitz_fast', locale);
-    return null;
-  }, [
-    submission.tier,
-    submission.canonicalAnswerId,
-    topTraps,
-    aftermath.blitzBonus,
-    locale,
-  ]);
+  }, [aftermath, submission.id, submission.tier, targetPctNum, muted]);
 
   const popPct =
     targetPctNum !== null
@@ -167,51 +172,25 @@ export function AftermathDossier({
           </h2>
         </div>
 
-        {/* Reactive Mascot + Animated Judgment Stamp */}
+        {/* Mobile/Tablet Compact Verdict Stamp (flanking mascots handle desktop xl+) */}
         <div className="flex flex-col items-end gap-1.5">
-          <div className="flex items-center gap-2.5">
+          {weighingDone ? (
             <div
-              className={`h-11 w-11 shrink-0 overflow-hidden rounded-full border-2 border-[#140c24] shadow-[0_3px_0_#140c24] sm:h-12 sm:w-12 ${
-                isAngelOutcome ? 'bg-[#1e2756]' : 'bg-[#361529]'
-              }`}
+              className={`animate-stamp-in font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] xl:hidden ${style.border} ${style.bg} ${style.text}`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={isAngelOutcome ? '/art/mascot-angel.png' : '/art/mascot-devil.png'}
-                alt=""
-                className="h-full w-full object-cover object-center"
-              />
+              <TierIcon tier={submission.tier} size={30} />
+              <span>{copy.tierNames[submission.tier]}</span>
+              {submission.overdriveUsed ? (
+                <TacticWingsX2Icon size={22} armed />
+              ) : null}
             </div>
-            {weighingDone ? (
-              <div
-                className={`animate-stamp-in font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] ${style.border} ${style.bg} ${style.text}`}
-              >
-                <TierIcon tier={submission.tier} size={34} />
-                <span>{copy.tierNames[submission.tier]}</span>
-                {submission.overdriveUsed ? (
-                  <TacticWingsX2Icon size={24} armed />
-                ) : null}
-              </div>
-            ) : (
-              <div className="font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 border-[#433470] bg-[#1b1433] px-3.5 py-2 text-xs font-extrabold tracking-[0.14em] text-[#fcd34d] uppercase shadow-[0_3px_0_#140c24]">
-                <span className="animate-pulse">
-                  {locale === 'ru' ? 'ВЗВЕШИВАНИЕ...' : 'WEIGHING SOUL...'}
-                </span>
-              </div>
-            )}
-          </div>
-          {weighingDone && quip ? (
-            <div
-              className={`animate-panel-enter max-w-[260px] rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
-                quip.speaker === 'angel'
-                  ? 'border-[#fcd34d]/50 bg-[#fcd34d]/12 text-[#fde68a]'
-                  : 'border-[#fb4d58]/50 bg-[#fb4d58]/12 text-[#fda4af]'
-              }`}
-            >
-              {quip.speaker === 'angel' ? '😇 ' : '😈 '}
-              {quip.text}
+          ) : (
+            <div className="font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 border-[#433470] bg-[#1b1433] px-3.5 py-2 text-xs font-extrabold tracking-[0.14em] text-[#fcd34d] uppercase shadow-[0_3px_0_#140c24]">
+              <span className="animate-pulse">
+                {locale === 'ru' ? 'ВЗВЕШИВАНИЕ...' : 'WEIGHING SOUL...'}
+              </span>
             </div>
-          ) : null}
+          )}
         </div>
       </div>
 
@@ -376,17 +355,25 @@ export function AftermathDossier({
       (submission.tier === 'BURNED' || submission.tier === 'EXPOSED') ? (
         <div className="animate-panel-enter mt-4 rounded-xl border-2 border-[#fb4d58]/70 bg-[#361529]/85 p-3.5 shadow-[0_3px_0_#140c24]">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <div className="font-mono-tech text-xs font-extrabold tracking-[0.08em] text-[#fb4d58] uppercase">
-                {locale === 'ru'
-                  ? '😈 СДЕЛКА С БЕСОМ (1× ЗА СУД)'
-                  : "😈 DEVIL'S BARGAIN (1× PER TRIAL)"}
+            <div className="flex min-w-0 items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/art/devil-bargain.png"
+                alt=""
+                className="h-10 w-10 shrink-0 rounded-xl border-2 border-[#140c24] bg-[#1b1433] object-cover shadow-[0_2px_0_#140c24]"
+              />
+              <div className="min-w-0">
+                <div className="font-mono-tech text-xs font-extrabold tracking-[0.08em] text-[#fb4d58] uppercase">
+                  {locale === 'ru'
+                    ? 'СДЕЛКА С БЕСОМ (1× ЗА СУД)'
+                    : "DEVIL'S BARGAIN (1× PER TRIAL)"}
+                </div>
+                <p className="mt-0.5 text-xs text-[#fdf8ef]/90">
+                  {locale === 'ru'
+                    ? 'Спасу твою серию Крыльев и дам переиграть этот промах — цена: +18% Греха.'
+                    : "I'll save your Wings streak and let you replay this miss — price: +18% Sin."}
+                </p>
               </div>
-              <p className="mt-0.5 text-xs text-[#fdf8ef]/90">
-                {locale === 'ru'
-                  ? 'Спасу твою серию Крыльев и дам переиграть этот промах — цена: +18% Греха.'
-                  : "I'll save your Wings streak and let you replay this miss — price: +18% Sin."}
-              </p>
             </div>
             <button
               type="button"

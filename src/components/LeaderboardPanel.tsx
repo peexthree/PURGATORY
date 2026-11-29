@@ -131,12 +131,12 @@ export function LeaderboardPanel({
                   </span>
 
                   <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#433470] bg-[#241b44] text-[11px] font-bold text-[#fcd34d]">
-                    {entry.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={entry.avatarUrl} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      entry.displayName.slice(0, 1).toUpperCase()
-                    )}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={entry.avatarUrl || '/art/avatar-default.png'}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
                   </div>
 
                   <div className="min-w-0">

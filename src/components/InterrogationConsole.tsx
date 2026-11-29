@@ -382,12 +382,20 @@ export function InterrogationConsole({
       threatLevel >= 20 &&
       !activeIntercept &&
       onAcceptSight5Bargain ? (
-        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#fb4d58]/60 bg-[#361529]/75 px-3 py-2">
-          <span className="text-[11px] text-[#fda4af] sm:text-xs">
-            {locale === 'ru'
-              ? '😈 Сделка с Бесом: вскрою Топ-5 ловушек за +15% Греха'
-              : "😈 Devil's Bargain: reveal Top-5 crowd traps for +15% Sin"}
-          </span>
+        <div className="mt-2.5 flex items-center justify-between gap-2.5 rounded-xl border border-[#fb4d58]/60 bg-[#361529]/75 px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/art/devil-bargain.png"
+              alt=""
+              className="h-7 w-7 shrink-0 rounded-lg border border-[#140c24] bg-[#1b1433] object-cover"
+            />
+            <span className="text-[11px] text-[#fda4af] sm:text-xs">
+              {locale === 'ru'
+                ? 'Сделка с Бесом: вскрою Топ-5 ловушек за +15% Греха'
+                : "Devil's Bargain: reveal Top-5 crowd traps for +15% Sin"}
+            </span>
+          </div>
           <button
             type="button"
             disabled={bargainLoading}
