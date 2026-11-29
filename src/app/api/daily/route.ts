@@ -62,11 +62,26 @@ export async function GET(request: NextRequest) {
     ]);
 
     let dailyMotto: { en: string; ru: string } | null = null;
+    let dailyDispatch: {
+      oracleTip?: { en: string; ru: string };
+      yesterdayDigest?: { en: string; ru: string };
+    } | null = null;
     if (rawMotto) {
       try {
-        const parsed = JSON.parse(rawMotto) as { en?: string; ru?: string };
+        const parsed = JSON.parse(rawMotto) as {
+          en?: string;
+          ru?: string;
+          oracleTip?: { en: string; ru: string };
+          yesterdayDigest?: { en: string; ru: string };
+        };
         if (parsed.en && parsed.ru) {
           dailyMotto = { en: parsed.en, ru: parsed.ru };
+        }
+        if (parsed.oracleTip || parsed.yesterdayDigest) {
+          dailyDispatch = {
+            oracleTip: parsed.oracleTip,
+            yesterdayDigest: parsed.yesterdayDigest,
+          };
         }
       } catch {
         // ignore malformed motto
@@ -161,6 +176,7 @@ export async function GET(request: NextRequest) {
       agentRank,
       nextResetUtc: getNextUtcMidnightIso(),
       dailyMotto,
+      dailyDispatch,
     });
   } catch (err) {
     console.error('[GET /api/daily]', err);

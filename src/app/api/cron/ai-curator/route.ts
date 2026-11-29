@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getGameRepository } from '@/db';
 import {
   curateUnmatchedWithGemini,
-  generateDailyMottoWithGemini,
+  generateDailyDispatchWithGemini,
   generateNextDailySetWithGemini,
+  type DailyDispatchResult,
 } from '@/lib/gemini-curator';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,7 @@ export async function GET(req: NextRequest) {
     generatedDateUtc: string | null;
     curated: { synonymsAdded: number; answersCreated: number; rejected: number } | null;
     dailyMotto: { en: string; ru: string } | null;
+    dailyDispatch: DailyDispatchResult | null;
     apiCallsUsed: number;
     futureSetsCount: number;
     errors: string[];
@@ -48,6 +50,7 @@ export async function GET(req: NextRequest) {
     generatedDateUtc: null,
     curated: null,
     dailyMotto: null,
+    dailyDispatch: null,
     apiCallsUsed: 0,
     futureSetsCount: 0,
     errors: [],
@@ -93,22 +96,37 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  // 3. Refresh the daily motto / insight banner (1 API call, runs up to 2x/day)
+  // 3. Refresh the 3-in-1 Daily Dispatch (motto + oracle tip + digest) in 1 API call
   try {
     const todaySet = await repo.getDailySetForDate(todayUtc);
-    const motto = await generateDailyMottoWithGemini({
+    const stats = todaySet
+      ? await repo.getGlobalDailyStats(todaySet.id, 'ru').catch(() => null)
+      : null;
+    const statsSummary = stats?.community
+      ? `Souls judged: ${stats.community.totalSoulsJudged}, Seraph rate: ${stats.community.seraphRatePct}%, Burned rate: ${stats.community.burnedRatePct}%, Top trap: ${stats.community.mostPopularTrap?.label ?? 'none'}, Rarest gem: ${stats.community.rarestGem?.label ?? 'none'}`
+      : 'Fresh trial day, crowd telemetry just starting.';
+
+    const dispatch = await generateDailyDispatchWithGemini({
       themeEn: todaySet?.themeEn ?? 'Outthinking the Crowd',
       themeRu: todaySet?.themeRu ?? 'Обхитрить толпу',
+      statsSummary,
     });
     summary.apiCallsUsed += 1;
     await repo.setAppSetting(
       'daily_motto',
-      JSON.stringify({ ...motto, updatedAt: new Date().toISOString() }),
+      JSON.stringify({
+        en: dispatch.motto.en,
+        ru: dispatch.motto.ru,
+        oracleTip: dispatch.oracleTip,
+        yesterdayDigest: dispatch.yesterdayDigest,
+        updatedAt: new Date().toISOString(),
+      }),
     );
-    summary.dailyMotto = motto;
+    summary.dailyMotto = dispatch.motto;
+    summary.dailyDispatch = dispatch;
   } catch (err) {
     summary.errors.push(
-      `motto: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      `dispatch: ${err instanceof Error ? err.message : 'Unknown error'}`,
     );
   }
 

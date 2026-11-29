@@ -7,12 +7,17 @@ interface GlobalInsightsDashboardProps {
   stats: GlobalDailyStats | null;
   caseNumber: number;
   locale: Locale;
+  dailyDispatch?: {
+    oracleTip?: { en: string; ru: string };
+    yesterdayDigest?: { en: string; ru: string };
+  } | null;
 }
 
 export function GlobalInsightsDashboard({
   stats,
   caseNumber,
   locale,
+  dailyDispatch = null,
 }: GlobalInsightsDashboardProps) {
   const isRu = locale === 'ru';
   const caseStr = String(caseNumber).padStart(3, '0');
@@ -29,6 +34,34 @@ export function GlobalInsightsDashboard({
 
   return (
     <div className="space-y-3">
+      {/* AI Oracle Daily Dispatch (Tip + Digest) */}
+      {dailyDispatch?.oracleTip || dailyDispatch?.yesterdayDigest ? (
+        <div className="cel-subcard space-y-2 rounded-xl border-[#fcd34d]/45 p-3">
+          {dailyDispatch.oracleTip ? (
+            <div>
+              <div className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
+                {isRu ? 'Совет Оракула на сегодня' : "Today's Oracle Tip"}
+              </div>
+              <p className="mt-0.5 text-xs font-semibold text-[#fdf8ef]">
+                {isRu ? dailyDispatch.oracleTip.ru : dailyDispatch.oracleTip.en}
+              </p>
+            </div>
+          ) : null}
+          {dailyDispatch.yesterdayDigest ? (
+            <div>
+              <div className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#67e8f9] uppercase">
+                {isRu ? 'Сводка Оракула' : 'Oracle Digest'}
+              </div>
+              <p className="mt-0.5 text-xs text-[#c2b8de]">
+                {isRu
+                  ? dailyDispatch.yesterdayDigest.ru
+                  : dailyDispatch.yesterdayDigest.en}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Today's Case Summary */}
       <div className="cel-subcard rounded-xl p-3">
         <div className="font-mono-tech mb-2 text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">

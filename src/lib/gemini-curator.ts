@@ -276,25 +276,37 @@ ${JSON.stringify(compactPayload)}`;
   return actions;
 }
 
-export async function generateDailyMottoWithGemini(params: {
+export interface DailyDispatchResult {
+  motto: { en: string; ru: string };
+  oracleTip: { en: string; ru: string };
+  yesterdayDigest: { en: string; ru: string };
+}
+
+export async function generateDailyDispatchWithGemini(params: {
   themeEn: string;
   themeRu: string;
-}): Promise<{ en: string; ru: string }> {
+  statsSummary: string;
+}): Promise<DailyDispatchResult> {
   const ai = getGeminiClient();
   const model = getModelName();
 
-  const prompt = `Write one short, memorable, genuinely useful or thought-provoking phrase (max 110 characters per language) for the top banner of the game "PURGATORY // ЧИСТИЛИЩЕ" (where players outthink the crowd by finding rare valid answers under a 30s Blitz timer).
-Today's trial theme: "${params.themeEn}" / "${params.themeRu}".
-It can be a sharp psychological insight about how crowds think, a clever life/memory tip, or a witty Purgatory proverb — NOT generic filler.
-Provide natural English ("en") and natural Russian ("ru").`;
+  const prompt = `You are the AI Oracle for "PURGATORY // ЧИСТИЛИЩЕ" (players outthink the crowd by finding rare valid answers under a 30s Blitz timer).
+Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
+1) "motto": Short memorable phrase or psychological insight for the top banner (max 110 chars each).
+2) "oracleTip": Tactical tip for today's trial theme "${params.themeEn}" / "${params.themeRu}" without spoilers (max 140 chars each).
+3) "yesterdayDigest": Witty 1-2 sentence commentary on recent crowd telemetry: ${params.statsSummary} (max 180 chars each).`;
 
   const schema = {
     type: 'object',
     properties: {
-      en: { type: 'string' },
-      ru: { type: 'string' },
+      mottoEn: { type: 'string' },
+      mottoRu: { type: 'string' },
+      oracleTipEn: { type: 'string' },
+      oracleTipRu: { type: 'string' },
+      digestEn: { type: 'string' },
+      digestRu: { type: 'string' },
     },
-    required: ['en', 'ru'],
+    required: ['mottoEn', 'mottoRu', 'oracleTipEn', 'oracleTipRu', 'digestEn', 'digestRu'],
   };
 
   const interaction = await ai.interactions.create({
@@ -310,16 +322,33 @@ Provide natural English ("en") and natural Russian ("ru").`;
 
   const rawText = interaction.output_text;
   if (!rawText) {
-    throw new Error('Gemini returned empty output for daily motto');
+    throw new Error('Gemini returned empty output for daily dispatch');
   }
 
-  const parsed = JSON.parse(rawText) as { en?: string; ru?: string };
-  if (!parsed.en || !parsed.ru) {
-    throw new Error('Gemini daily motto missing en/ru fields');
+  const parsed = JSON.parse(rawText) as {
+    mottoEn?: string;
+    mottoRu?: string;
+    oracleTipEn?: string;
+    oracleTipRu?: string;
+    digestEn?: string;
+    digestRu?: string;
+  };
+  if (!parsed.mottoEn || !parsed.mottoRu) {
+    throw new Error('Gemini daily dispatch missing motto fields');
   }
 
   return {
-    en: parsed.en.trim().slice(0, 140),
-    ru: parsed.ru.trim().slice(0, 140),
+    motto: {
+      en: parsed.mottoEn.trim().slice(0, 140),
+      ru: parsed.mottoRu.trim().slice(0, 140),
+    },
+    oracleTip: {
+      en: (parsed.oracleTipEn ?? '').trim().slice(0, 180),
+      ru: (parsed.oracleTipRu ?? '').trim().slice(0, 180),
+    },
+    yesterdayDigest: {
+      en: (parsed.digestEn ?? '').trim().slice(0, 220),
+      ru: (parsed.digestRu ?? '').trim().slice(0, 220),
+    },
   };
 }

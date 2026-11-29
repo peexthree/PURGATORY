@@ -89,6 +89,10 @@ interface DailyApiPayload {
   agentRank: AgentRank | null;
   nextResetUtc: string;
   dailyMotto?: { en: string; ru: string } | null;
+  dailyDispatch?: {
+    oracleTip?: { en: string; ru: string };
+    yesterdayDigest?: { en: string; ru: string };
+  } | null;
 }
 
 export function RedactedGame() {
@@ -1569,6 +1573,7 @@ export function RedactedGame() {
                 stats={globalStats}
                 caseNumber={data.dailySet.caseNumber}
                 locale={locale}
+                dailyDispatch={data.dailyDispatch}
               />
             </CollapsibleWindow>
 
