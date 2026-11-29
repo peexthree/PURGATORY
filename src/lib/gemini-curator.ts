@@ -13,8 +13,10 @@ function getGeminiClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey });
 }
 
-function getModelName(): string {
-  return process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+function getModelChain(): string[] {
+  const primary = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+  const fallbacks = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+  return Array.from(new Set([primary, ...fallbacks]));
 }
 
 async function generateStructuredJson<T>(
@@ -22,22 +24,39 @@ async function generateStructuredJson<T>(
   schema: Record<string, unknown>,
 ): Promise<T> {
   const ai = getGeminiClient();
-  const model = getModelName();
+  const models = getModelChain();
+  let lastError: unknown = null;
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: prompt,
-    config: {
-      responseMimeType: 'application/json',
-      responseJsonSchema: schema,
-    },
-  });
+  for (const model of models) {
+    try {
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseJsonSchema: schema,
+          },
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`Model ${model} timed out after 15000ms`)),
+            15_000,
+          ),
+        ),
+      ]);
 
-  const rawText = response.text;
-  if (!rawText) {
-    throw new Error('Gemini returned empty output');
+      const rawText = response.text;
+      if (!rawText) {
+        throw new Error(`Model ${model} returned empty output`);
+      }
+      return JSON.parse(rawText) as T;
+    } catch (err) {
+      lastError = err;
+    }
   }
-  return JSON.parse(rawText) as T;
+
+  throw lastError instanceof Error ? lastError : new Error('All Gemini models failed');
 }
 function clampPrior(value: unknown): number {
   const n = Number(value);
