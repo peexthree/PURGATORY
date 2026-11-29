@@ -34,7 +34,7 @@ import {
   unlockAchievements,
   type LocalProfile,
 } from '@/lib/storage';
-import { ArrowLeft, BarChart3, Flame, Play, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, BarChart3, Clock, Flame, Play, Trophy, Users } from 'lucide-react';
 import { AftermathDossier } from './AftermathDossier';
 import { CollapsibleWindow } from './CollapsibleWindow';
 import { DossierDialog } from './DossierDialog';
@@ -160,6 +160,7 @@ export function RedactedGame() {
   const [inTrial, setInTrial] = useState(false);
   const [leaderboardWindowOpen, setLeaderboardWindowOpen] = useState(false);
   const [insightsWindowOpen, setInsightsWindowOpen] = useState(false);
+  const [dailyCountdown, setDailyCountdown] = useState('00:00:00');
   const [statsTab, setStatsTab] = useState<'leaderboard' | 'stats'>('leaderboard');
   const [roomOpen, setRoomOpen] = useState(false);
   const [activeRoom, setActiveRoom] = useState<RoomState | null>(null);
@@ -340,6 +341,26 @@ export function RedactedGame() {
       cancelled = true;
     };
   }, [statsOpen, insightsWindowOpen, data?.dailySet.id, profile?.locale]);
+
+  useEffect(() => {
+    const targetIso = data?.nextResetUtc;
+    const update = () => {
+      if (!targetIso) {
+        setDailyCountdown('--:--:--');
+        return;
+      }
+      const diff = Math.max(0, new Date(targetIso).getTime() - Date.now());
+      const h = Math.floor(diff / 3_600_000);
+      const m = Math.floor((diff % 3_600_000) / 60_000);
+      const s = Math.floor((diff % 60_000) / 1000);
+      setDailyCountdown(
+        `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`,
+      );
+    };
+    update();
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, [data?.nextResetUtc]);
 
   const locale: Locale = profile?.locale ?? 'en';
   const copy = UI_COPY[locale];
@@ -1413,6 +1434,19 @@ export function RedactedGame() {
               <h2 className="mt-2.5 text-lg font-extrabold tracking-tight text-[#fdf8ef] sm:text-2xl">
                 {locale === 'ru' ? data.dailySet.themeRu : data.dailySet.themeEn}
               </h2>
+
+              {/* Large Daily Event Countdown */}
+              <div className="cel-subcard mt-3 flex flex-col items-center justify-between gap-1.5 rounded-2xl border-[#fcd34d]/50 bg-[#160f30]/90 px-4 py-3 text-center sm:flex-row sm:text-left">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-5 w-5 shrink-0 text-[#fcd34d]" />
+                  <span className="font-mono-tech text-xs font-extrabold tracking-[0.1em] text-[#fdf8ef] uppercase sm:text-sm">
+                    {locale === 'ru' ? 'НОВЫЙ СУД ЧЕРЕЗ:' : 'NEXT TRIAL IN:'}
+                  </span>
+                </div>
+                <div className="font-mono-tech text-2xl font-extrabold tracking-[0.14em] text-[#fcd34d] tabular-nums drop-shadow-[0_2px_0_#140c24] sm:text-3xl">
+                  {dailyCountdown}
+                </div>
+              </div>
 
               {/* 3 Main Big Menu Buttons */}
               <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
