@@ -1,0 +1,45 @@
+import { SqliteGameRepository } from './sqlite-repository';
+import { SEED_DAILY_CASES } from './seed-data';
+import { normalizeText } from '../lib/matching';
+
+async function main() {
+  // Validate dataset integrity before writing to SQLite
+  for (const dailyCase of SEED_DAILY_CASES) {
+    if (dailyCase.questions.length !== 7) {
+      throw new Error(`Case #${dailyCase.caseNumber} must have exactly 7 rounds`);
+    }
+    for (const q of dailyCase.questions) {
+      const seenEn = new Set<string>();
+      const seenRu = new Set<string>();
+      for (const [en, ru] of q.answers) {
+        const nEn = normalizeText(en);
+        const nRu = normalizeText(ru);
+        if (seenEn.has(nEn)) {
+          throw new Error(
+            `Duplicate EN canonical "${en}" in Case #${dailyCase.caseNumber} Round ${q.roundIndex}`,
+          );
+        }
+        if (seenRu.has(nRu)) {
+          throw new Error(
+            `Duplicate RU canonical "${ru}" in Case #${dailyCase.caseNumber} Round ${q.roundIndex}`,
+          );
+        }
+        seenEn.add(nEn);
+        seenRu.add(nRu);
+      }
+    }
+  }
+
+  const repo = new SqliteGameRepository();
+  await repo.ensureInitialized();
+  const res = repo.reseedMissingCases();
+  const sets = await repo.getAllPublishedSets();
+  console.log(
+    `[SEED OK] ${sets.length} daily cases ready (${res.insertedCases} newly inserted cases, ${res.insertedAnswers} newly inserted answers).`,
+  );
+}
+
+main().catch((err) => {
+  console.error('[SEED FAILED]', err);
+  process.exit(1);
+});

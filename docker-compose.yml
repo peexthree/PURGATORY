@@ -1,0 +1,16 @@
+services:
+  purgatory:
+    build: .
+    container_name: purgatory-game
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - SQLITE_DB_PATH=/app/data/redacted.db
+      - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+    volumes:
+      - purgatory_data:/app/data
+
+volumes:
+  purgatory_data:

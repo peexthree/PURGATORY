@@ -1,0 +1,52 @@
+import type { Metadata, Viewport } from 'next';
+import { JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import './globals.css';
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin', 'cyrillic'],
+  weight: ['400', '500', '700', '800'],
+  variable: '--font-mono',
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
+  ),
+  title: 'PURGATORY // ЧИСТИЛИЩЕ — Heaven or Hell Daily Word Trial',
+  description:
+    '7 daily trials between 7th Heaven and Inferno. Rare answers lift your soul; obvious crowd traps drag you down.',
+  openGraph: {
+    title: 'PURGATORY // ЧИСТИЛИЩЕ',
+    description:
+      '7 daily trials between Heaven and Hell. Outthink the mortal crowd.',
+    images: ['/api/og?case=001&rank=PHANTOM&score=8950&top=3&threat=12&pattern=G,S,C,G*,S,G,G'],
+  },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#1b1433',
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" className={`${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-dvh antialiased selection:bg-[#22e59b]/30 selection:text-[#f2efe9]">
+        {children}
+      </body>
+    </html>
+  );
+}

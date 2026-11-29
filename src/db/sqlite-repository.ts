@@ -1,0 +1,726 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { counterCache } from './counter-cache';
+import { BASE_RELEASE_DATE_UTC, SEED_DAILY_CASES, addUtcDays } from './seed-data';
+import type {
+  CanonicalAnswer,
+  ClearanceTier,
+  DailySet,
+  GameRepository,
+  Locale,
+  PlayerSession,
+  Question,
+  RoundSubmission,
+} from './types';
+
+function resolveDbPath(): string {
+  const configured = process.env.SQLITE_DB_PATH;
+  if (configured) return configured;
+  return path.join(process.cwd(), 'data', 'redacted.db');
+}
+
+function normalCdf(x: number, mean: number, stdDev: number): number {
+  const z = (x - mean) / (stdDev * Math.SQRT2);
+  const sign = z < 0 ? -1 : 1;
+  const az = Math.abs(z);
+  const t = 1 / (1 + 0.3275911 * az);
+  const y =
+    1 -
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) *
+      t +
+      0.254829592) *
+      t *
+      Math.exp(-az * az);
+  return 0.5 * (1 + sign * y);
+}
+
+export class SqliteGameRepository implements GameRepository {
+  private db: DatabaseSync | null = null;
+  private initPromise: Promise<void> | null = null;
+
+  private getDb(): DatabaseSync {
+    if (this.db) return this.db;
+    const dbPath = resolveDbPath();
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA foreign_keys = ON;');
+    db.exec('PRAGMA busy_timeout = 5000;');
+    this.db = db;
+    return db;
+  }
+
+  public close(): void {
+    if (this.db) {
+      this.db.close();
+      this.db = null;
+      this.initPromise = null;
+    }
+  }
+
+  async ensureInitialized(): Promise<void> {
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = (async () => {
+      const db = this.getDb();
+      this.createSchema(db);
+      this.seedIfEmpty(db);
+    })();
+    return this.initPromise;
+  }
+
+  private createSchema(db: DatabaseSync): void {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS daily_sets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        case_number INTEGER NOT NULL UNIQUE,
+        date_utc TEXT NOT NULL UNIQUE,
+        theme_en TEXT NOT NULL,
+        theme_ru TEXT NOT NULL,
+        published INTEGER NOT NULL DEFAULT 1
+      );
+
+      CREATE TABLE IF NOT EXISTS questions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        set_id INTEGER NOT NULL REFERENCES daily_sets(id) ON DELETE CASCADE,
+        round_index INTEGER NOT NULL CHECK (round_index BETWEEN 1 AND 7),
+        prompt_en TEXT NOT NULL,
+        prompt_ru TEXT NOT NULL,
+        hint_en TEXT NOT NULL DEFAULT '',
+        hint_ru TEXT NOT NULL DEFAULT '',
+        category_type TEXT NOT NULL,
+        total_attempts_en INTEGER NOT NULL DEFAULT 0,
+        total_attempts_ru INTEGER NOT NULL DEFAULT 0,
+        UNIQUE (set_id, round_index)
+      );
+
+      CREATE TABLE IF NOT EXISTS canonical_answers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+        canonical_en TEXT NOT NULL,
+        canonical_ru TEXT NOT NULL,
+        synonyms_en TEXT NOT NULL DEFAULT '[]',
+        synonyms_ru TEXT NOT NULL DEFAULT '[]',
+        prior_en REAL NOT NULL,
+        prior_ru REAL NOT NULL,
+        count_en INTEGER NOT NULL DEFAULT 0,
+        count_ru INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_canonical_question
+        ON canonical_answers(question_id);
+
+      CREATE TABLE IF NOT EXISTS player_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        anon_id TEXT NOT NULL,
+        set_id INTEGER NOT NULL REFERENCES daily_sets(id) ON DELETE CASCADE,
+        locale TEXT NOT NULL CHECK (locale IN ('en', 'ru')),
+        total_stealth INTEGER NOT NULL DEFAULT 0,
+        threat_level INTEGER NOT NULL DEFAULT 0,
+        streak_count INTEGER NOT NULL DEFAULT 0,
+        max_streak INTEGER NOT NULL DEFAULT 0,
+        overdrive_used_round INTEGER NULL,
+        intercept_used_round INTEGER NULL,
+        completed_at TEXT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (anon_id, set_id, locale)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_sessions_leaderboard
+        ON player_sessions(set_id, locale, total_stealth);
+
+      CREATE TABLE IF NOT EXISTS round_submissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL REFERENCES player_sessions(id) ON DELETE CASCADE,
+        question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+        round_index INTEGER NOT NULL,
+        canonical_answer_id INTEGER NULL REFERENCES canonical_answers(id),
+        canonical_label TEXT NULL,
+        raw_input TEXT NOT NULL,
+        effective_popularity REAL NULL,
+        base_stealth INTEGER NOT NULL,
+        final_stealth INTEGER NOT NULL,
+        threat_delta INTEGER NOT NULL,
+        overdrive_used INTEGER NOT NULL DEFAULT 0,
+        tier TEXT NOT NULL,
+        streak_after INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (session_id, round_index)
+      );
+
+      CREATE TABLE IF NOT EXISTS unmatched_inputs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+        lang TEXT NOT NULL CHECK (lang IN ('en', 'ru')),
+        normalized_input TEXT NOT NULL,
+        raw_sample TEXT NOT NULL,
+        hit_count INTEGER NOT NULL DEFAULT 1,
+        last_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (question_id, lang, normalized_input)
+      );
+
+      CREATE TABLE IF NOT EXISTS round_fuzzy_attempts (
+        session_id INTEGER NOT NULL REFERENCES player_sessions(id) ON DELETE CASCADE,
+        round_index INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (session_id, round_index)
+      );
+
+      CREATE TABLE IF NOT EXISTS funnel_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_name TEXT NOT NULL,
+        case_number INTEGER NOT NULL,
+        locale TEXT NOT NULL CHECK (locale IN ('en', 'ru')),
+        anon_id TEXT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_funnel_events_name
+        ON funnel_events(event_name, case_number);
+    `);
+  }
+
+  private seedIfEmpty(db: DatabaseSync): void {
+    const existing = db
+      .prepare('SELECT COUNT(*) as cnt FROM daily_sets')
+      .get() as { cnt: number };
+    if (existing.cnt > 0) return;
+
+    this.reseedAll(db);
+  }
+
+  public reseedMissingCases(): { insertedCases: number; insertedAnswers: number } {
+    const db = this.getDb();
+    this.createSchema(db);
+    return this.reseedAll(db);
+  }
+
+  private reseedAll(db: DatabaseSync): {
+    insertedCases: number;
+    insertedAnswers: number;
+  } {
+    let insertedCases = 0;
+    let insertedAnswers = 0;
+
+    const insertSet = db.prepare(`
+      INSERT OR IGNORE INTO daily_sets (case_number, date_utc, theme_en, theme_ru, published)
+      VALUES (?, ?, ?, ?, 1)
+    `);
+    const findSet = db.prepare('SELECT id FROM daily_sets WHERE case_number = ?');
+    const insertQuestion = db.prepare(`
+      INSERT OR IGNORE INTO questions (set_id, round_index, prompt_en, prompt_ru, hint_en, hint_ru, category_type)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    const findQuestion = db.prepare(
+      'SELECT id FROM questions WHERE set_id = ? AND round_index = ?',
+    );
+    const getExistingCanonicalEns = db.prepare(
+      'SELECT canonical_en FROM canonical_answers WHERE question_id = ?',
+    );
+    const insertAnswer = db.prepare(`
+      INSERT INTO canonical_answers (
+        question_id, canonical_en, canonical_ru, synonyms_en, synonyms_ru, prior_en, prior_ru
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      for (const dailyCase of SEED_DAILY_CASES) {
+        const dateUtc = addUtcDays(BASE_RELEASE_DATE_UTC, dailyCase.dayOffset);
+        const setRes = insertSet.run(
+          dailyCase.caseNumber,
+          dateUtc,
+          dailyCase.themeEn,
+          dailyCase.themeRu,
+        );
+        if (Number(setRes.changes) > 0) insertedCases += 1;
+
+        const setRow = findSet.get(dailyCase.caseNumber) as { id: number };
+        for (const q of dailyCase.questions) {
+          insertQuestion.run(
+            setRow.id,
+            q.roundIndex,
+            q.promptEn,
+            q.promptRu,
+            q.hintEn,
+            q.hintRu,
+            q.categoryType,
+          );
+          const qRow = findQuestion.get(setRow.id, q.roundIndex) as { id: number };
+          const existingRows = getExistingCanonicalEns.all(qRow.id) as {
+            canonical_en: string;
+          }[];
+          const existingSet = new Set(existingRows.map((r) => r.canonical_en));
+
+          for (const tuple of q.answers) {
+            const [cEn, cRu, sEn, sRu, pEn, pRu] = tuple;
+            if (existingSet.has(cEn)) continue;
+            insertAnswer.run(
+              qRow.id,
+              cEn,
+              cRu,
+              JSON.stringify(sEn),
+              JSON.stringify(sRu),
+              pEn,
+              pRu,
+            );
+            existingSet.add(cEn);
+            insertedAnswers += 1;
+          }
+        }
+      }
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    }
+
+    return { insertedCases, insertedAnswers };
+  }
+
+  private mapDailySet(row: Record<string, unknown>): DailySet {
+    return {
+      id: Number(row.id),
+      caseNumber: Number(row.case_number),
+      dateUtc: String(row.date_utc),
+      themeEn: String(row.theme_en),
+      themeRu: String(row.theme_ru),
+      published: Boolean(row.published),
+    };
+  }
+
+  private mapQuestion(row: Record<string, unknown>): Question {
+    return {
+      id: Number(row.id),
+      setId: Number(row.set_id),
+      roundIndex: Number(row.round_index),
+      promptEn: String(row.prompt_en),
+      promptRu: String(row.prompt_ru),
+      hintEn: String(row.hint_en ?? ''),
+      hintRu: String(row.hint_ru ?? ''),
+      categoryType: String(row.category_type),
+      totalAttemptsEn: Number(row.total_attempts_en),
+      totalAttemptsRu: Number(row.total_attempts_ru),
+    };
+  }
+
+  private mapSession(row: Record<string, unknown>): PlayerSession {
+    return {
+      id: Number(row.id),
+      anonId: String(row.anon_id),
+      setId: Number(row.set_id),
+      locale: row.locale === 'ru' ? 'ru' : 'en',
+      totalStealth: Number(row.total_stealth),
+      threatLevel: Number(row.threat_level),
+      streakCount: Number(row.streak_count),
+      maxStreak: Number(row.max_streak),
+      overdriveUsedRound:
+        row.overdrive_used_round === null || row.overdrive_used_round === undefined
+          ? null
+          : Number(row.overdrive_used_round),
+      interceptUsedRound:
+        row.intercept_used_round === null || row.intercept_used_round === undefined
+          ? null
+          : Number(row.intercept_used_round),
+      completedAt: row.completed_at ? String(row.completed_at) : null,
+      createdAt: String(row.created_at),
+    };
+  }
+
+  private mapSubmission(row: Record<string, unknown>): RoundSubmission {
+    return {
+      id: Number(row.id),
+      sessionId: Number(row.session_id),
+      questionId: Number(row.question_id),
+      roundIndex: Number(row.round_index),
+      canonicalAnswerId:
+        row.canonical_answer_id === null || row.canonical_answer_id === undefined
+          ? null
+          : Number(row.canonical_answer_id),
+      canonicalLabel: row.canonical_label ? String(row.canonical_label) : null,
+      rawInput: String(row.raw_input),
+      effectivePopularity:
+        row.effective_popularity === null || row.effective_popularity === undefined
+          ? null
+          : Number(row.effective_popularity),
+      baseStealth: Number(row.base_stealth),
+      finalStealth: Number(row.final_stealth),
+      threatDelta: Number(row.threat_delta),
+      overdriveUsed: Boolean(row.overdrive_used),
+      tier: String(row.tier) as ClearanceTier,
+      streakAfter: Number(row.streak_after),
+      createdAt: String(row.created_at),
+    };
+  }
+
+  async getDailySetForDate(dateUtc: string): Promise<DailySet | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const exact = db
+      .prepare('SELECT * FROM daily_sets WHERE date_utc = ? AND published = 1')
+      .get(dateUtc) as Record<string, unknown> | undefined;
+    if (exact) return this.mapDailySet(exact);
+
+    const all = db
+      .prepare('SELECT * FROM daily_sets WHERE published = 1 ORDER BY case_number ASC')
+      .all() as Record<string, unknown>[];
+    if (all.length === 0) return null;
+    const baseMs = Date.parse(BASE_RELEASE_DATE_UTC);
+    const targetMs = Date.parse(dateUtc);
+    const dayDiff = Math.round((targetMs - baseMs) / 86_400_000);
+    const idx = ((dayDiff % all.length) + all.length) % all.length;
+    return this.mapDailySet(all[idx]);
+  }
+
+  async getAllPublishedSets(): Promise<DailySet[]> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const rows = db
+      .prepare('SELECT * FROM daily_sets WHERE published = 1 ORDER BY case_number ASC')
+      .all() as Record<string, unknown>[];
+    return rows.map((r) => this.mapDailySet(r));
+  }
+
+  async getQuestionsBySetId(setId: number): Promise<Question[]> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const rows = db
+      .prepare('SELECT * FROM questions WHERE set_id = ? ORDER BY round_index ASC')
+      .all(setId) as Record<string, unknown>[];
+    return rows.map((r) => this.mapQuestion(r));
+  }
+
+  async getQuestionByRound(setId: number, roundIndex: number): Promise<Question | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const row = db
+      .prepare('SELECT * FROM questions WHERE set_id = ? AND round_index = ?')
+      .get(setId, roundIndex) as Record<string, unknown> | undefined;
+    return row ? this.mapQuestion(row) : null;
+  }
+
+  async getCanonicalAnswers(questionId: number): Promise<CanonicalAnswer[]> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const rows = db
+      .prepare('SELECT * FROM canonical_answers WHERE question_id = ? ORDER BY id ASC')
+      .all(questionId) as Record<string, unknown>[];
+    return rows.map((row) => ({
+      id: Number(row.id),
+      questionId: Number(row.question_id),
+      canonicalEn: String(row.canonical_en),
+      canonicalRu: String(row.canonical_ru),
+      synonymsEn: JSON.parse(String(row.synonyms_en || '[]')) as string[],
+      synonymsRu: JSON.parse(String(row.synonyms_ru || '[]')) as string[],
+      priorEn: Number(row.prior_en),
+      priorRu: Number(row.prior_ru),
+      countEn: Number(row.count_en),
+      countRu: Number(row.count_ru),
+    }));
+  }
+
+  async getOrCreateSession(
+    anonId: string,
+    setId: number,
+    locale: Locale,
+  ): Promise<PlayerSession> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const existing = db
+      .prepare(
+        'SELECT * FROM player_sessions WHERE anon_id = ? AND set_id = ? AND locale = ?',
+      )
+      .get(anonId, setId, locale) as Record<string, unknown> | undefined;
+    if (existing) return this.mapSession(existing);
+
+    const res = db
+      .prepare(
+        'INSERT INTO player_sessions (anon_id, set_id, locale) VALUES (?, ?, ?)',
+      )
+      .run(anonId, setId, locale);
+    const created = db
+      .prepare('SELECT * FROM player_sessions WHERE id = ?')
+      .get(Number(res.lastInsertRowid)) as Record<string, unknown>;
+    return this.mapSession(created);
+  }
+
+  async getSessionById(sessionId: number): Promise<PlayerSession | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const row = db
+      .prepare('SELECT * FROM player_sessions WHERE id = ?')
+      .get(sessionId) as Record<string, unknown> | undefined;
+    return row ? this.mapSession(row) : null;
+  }
+
+  async getSessionSubmissions(sessionId: number): Promise<RoundSubmission[]> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const rows = db
+      .prepare(
+        'SELECT * FROM round_submissions WHERE session_id = ? ORDER BY round_index ASC',
+      )
+      .all(sessionId) as Record<string, unknown>[];
+    return rows.map((r) => this.mapSubmission(r));
+  }
+
+  async markInterceptUsed(
+    sessionId: number,
+    roundIndex: number,
+  ): Promise<PlayerSession> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.prepare(
+      'UPDATE player_sessions SET intercept_used_round = ? WHERE id = ? AND intercept_used_round IS NULL',
+    ).run(roundIndex, sessionId);
+    const updated = db
+      .prepare('SELECT * FROM player_sessions WHERE id = ?')
+      .get(sessionId) as Record<string, unknown>;
+    return this.mapSession(updated);
+  }
+
+  async getFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const row = db
+      .prepare(
+        'SELECT attempts FROM round_fuzzy_attempts WHERE session_id = ? AND round_index = ?',
+      )
+      .get(sessionId, roundIndex) as { attempts: number } | undefined;
+    return row ? Number(row.attempts) : 0;
+  }
+
+  async incrementFuzzyPromptCount(
+    sessionId: number,
+    roundIndex: number,
+  ): Promise<number> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.prepare(`
+      INSERT INTO round_fuzzy_attempts (session_id, round_index, attempts)
+      VALUES (?, ?, 1)
+      ON CONFLICT(session_id, round_index) DO UPDATE SET attempts = attempts + 1
+    `).run(sessionId, roundIndex);
+    return this.getFuzzyPromptCount(sessionId, roundIndex);
+  }
+
+  async recordUnmatchedInput(
+    questionId: number,
+    lang: Locale,
+    normalizedInput: string,
+    rawSample: string,
+  ): Promise<void> {
+    await this.ensureInitialized();
+    if (!normalizedInput) return;
+    const db = this.getDb();
+    db.prepare(`
+      INSERT INTO unmatched_inputs (question_id, lang, normalized_input, raw_sample, hit_count, last_seen_at)
+      VALUES (?, ?, ?, ?, 1, datetime('now'))
+      ON CONFLICT(question_id, lang, normalized_input)
+      DO UPDATE SET
+        hit_count = hit_count + 1,
+        raw_sample = excluded.raw_sample,
+        last_seen_at = datetime('now')
+    `).run(questionId, lang, normalizedInput, rawSample.slice(0, 120));
+  }
+
+  async recordRoundSubmission(params: {
+    sessionId: number;
+    questionId: number;
+    roundIndex: number;
+    locale: Locale;
+    canonicalAnswerId: number | null;
+    canonicalLabel: string | null;
+    rawInput: string;
+    effectivePopularity: number | null;
+    baseStealth: number;
+    finalStealth: number;
+    threatDelta: number;
+    overdriveUsed: boolean;
+    tier: ClearanceTier;
+    newStreak: number;
+    newMaxStreak: number;
+    isFinalRound: boolean;
+  }): Promise<{ session: PlayerSession; submission: RoundSubmission }> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+
+    let subId = 0;
+
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      const subRes = db
+        .prepare(`
+          INSERT INTO round_submissions (
+            session_id, question_id, round_index, canonical_answer_id, canonical_label,
+            raw_input, effective_popularity, base_stealth, final_stealth, threat_delta,
+            overdrive_used, tier, streak_after
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        .run(
+          params.sessionId,
+          params.questionId,
+          params.roundIndex,
+          params.canonicalAnswerId,
+          params.canonicalLabel,
+          params.rawInput,
+          params.effectivePopularity,
+          params.baseStealth,
+          params.finalStealth,
+          params.threatDelta,
+          params.overdriveUsed ? 1 : 0,
+          params.tier,
+          params.newStreak,
+        );
+      subId = Number(subRes.lastInsertRowid);
+
+      const attemptCol =
+        params.locale === 'ru' ? 'total_attempts_ru' : 'total_attempts_en';
+      db.prepare(
+        `UPDATE questions SET ${attemptCol} = ${attemptCol} + 1 WHERE id = ?`,
+      ).run(params.questionId);
+
+      if (params.canonicalAnswerId !== null) {
+        const countCol = params.locale === 'ru' ? 'count_ru' : 'count_en';
+        db.prepare(
+          `UPDATE canonical_answers SET ${countCol} = ${countCol} + 1 WHERE id = ?`,
+        ).run(params.canonicalAnswerId);
+      }
+
+      const currentSession = db
+        .prepare('SELECT * FROM player_sessions WHERE id = ?')
+        .get(params.sessionId) as Record<string, unknown>;
+      const nextThreat = Math.max(
+        0,
+        Math.min(100, Number(currentSession.threat_level) + params.threatDelta),
+      );
+      const nextTotalStealth =
+        Number(currentSession.total_stealth) + params.finalStealth;
+      const overdriveRound = params.overdriveUsed
+        ? params.roundIndex
+        : currentSession.overdrive_used_round;
+
+      db.prepare(`
+        UPDATE player_sessions
+        SET total_stealth = ?,
+            threat_level = ?,
+            streak_count = ?,
+            max_streak = ?,
+            overdrive_used_round = ?,
+            completed_at = CASE WHEN ? = 1 THEN datetime('now') ELSE completed_at END
+        WHERE id = ?
+      `).run(
+        nextTotalStealth,
+        nextThreat,
+        params.newStreak,
+        params.newMaxStreak,
+        overdriveRound === null || overdriveRound === undefined
+          ? null
+          : Number(overdriveRound),
+        params.isFinalRound ? 1 : 0,
+        params.sessionId,
+      );
+
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    }
+
+    await counterCache.incrementQuestionAttempt(
+      params.questionId,
+      params.locale,
+      params.canonicalAnswerId,
+    );
+
+    const sessionRow = db
+      .prepare('SELECT * FROM player_sessions WHERE id = ?')
+      .get(params.sessionId) as Record<string, unknown>;
+    const subRow = db
+      .prepare('SELECT * FROM round_submissions WHERE id = ?')
+      .get(subId) as Record<string, unknown>;
+
+    return {
+      session: this.mapSession(sessionRow),
+      submission: this.mapSubmission(subRow),
+    };
+  }
+
+  async getSessionPercentile(
+    setId: number,
+    locale: Locale,
+    totalStealth: number,
+  ): Promise<number> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+
+    const stats = db
+      .prepare(`
+        SELECT
+          COUNT(*) as total_completed,
+          SUM(CASE WHEN total_stealth <= ? THEN 1 ELSE 0 END) as beaten_or_equal
+        FROM player_sessions
+        WHERE set_id = ? AND locale = ? AND completed_at IS NOT NULL
+      `)
+      .get(totalStealth, setId, locale) as {
+      total_completed: number;
+      beaten_or_equal: number | null;
+    };
+
+    const realTotal = Number(stats.total_completed ?? 0);
+    const realBeaten = Number(stats.beaten_or_equal ?? 0);
+
+    const VIRTUAL_RUNS = 40;
+    const virtualShareBelow = normalCdf(totalStealth, 6400, 1450);
+    const smoothedBeatenShare =
+      (realBeaten + VIRTUAL_RUNS * virtualShareBelow) / (realTotal + VIRTUAL_RUNS);
+
+    const topPercent = Math.round((1 - smoothedBeatenShare) * 100);
+    return Math.max(1, Math.min(99, topPercent));
+  }
+
+  async recordFunnelEvent(
+    eventName: 'share_copied' | 'duel_copied' | 'duel_opened',
+    caseNumber: number,
+    locale: Locale,
+    anonId?: string,
+  ): Promise<void> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.prepare(
+      `INSERT INTO funnel_events (event_name, case_number, locale, anon_id)
+       VALUES (?, ?, ?, ?)`,
+    ).run(eventName, caseNumber, locale, anonId ?? null);
+  }
+
+  async getGlobalDailyStats(
+    setId: number,
+    locale: Locale,
+  ): Promise<{ completedCount: number; avgGrace: number; avgSin: number; topGrace: number }> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const row = db
+      .prepare(
+        `SELECT
+          COUNT(*) AS completed_count,
+          COALESCE(ROUND(AVG(total_stealth), 0), 0) AS avg_grace,
+          COALESCE(ROUND(AVG(threat_level), 0), 0) AS avg_sin,
+          COALESCE(MAX(total_stealth), 0) AS top_grace
+         FROM player_sessions
+         WHERE set_id = ? AND locale = ? AND completed_at IS NOT NULL`,
+      )
+      .get(setId, locale) as {
+      completed_count: number;
+      avg_grace: number;
+      avg_sin: number;
+      top_grace: number;
+    };
+
+    return {
+      completedCount: Number(row.completed_count ?? 0),
+      avgGrace: Number(row.avg_grace ?? 0),
+      avgSin: Number(row.avg_sin ?? 0),
+      topGrace: Number(row.top_grace ?? 0),
+    };
+  }
+}

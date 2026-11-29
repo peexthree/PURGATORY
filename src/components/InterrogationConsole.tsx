@@ -1,0 +1,408 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+import type { InterceptHint, Locale } from '@/db/types';
+import type { FuzzySuggestion } from '@/lib/matching';
+import type { UiStrings } from '@/lib/i18n';
+import {
+  ScrollGuideIcon,
+  SubmitSealIcon,
+  TacticProphetEyeIcon,
+  TacticWingsX2Icon,
+  TypoWhisperIcon,
+} from './icons';
+
+interface InterrogationConsoleProps {
+  roundIndex: number;
+  prompt: string;
+  hint: string;
+  categoryType: string;
+  answerPoolSize?: number;
+  locale: Locale;
+  copy: UiStrings;
+  interceptAvailable: boolean;
+  activeIntercept: InterceptHint | null;
+  overdriveAvailable: boolean;
+  overdriveArmed: boolean;
+  onToggleOverdrive: () => void;
+  onTriggerIntercept: () => Promise<void>;
+  interceptLoading: boolean;
+  onSubmitAnswer: (
+    rawInput: string,
+    confirmedAnswerId?: number | null,
+  ) => Promise<void>;
+  submitting: boolean;
+  fuzzySuggestions: FuzzySuggestion[] | null;
+  onClearFuzzy: () => void;
+  errorMessage: string | null;
+}
+
+export function InterrogationConsole({
+  roundIndex,
+  prompt,
+  hint,
+  categoryType,
+  answerPoolSize,
+  locale,
+  copy,
+  interceptAvailable,
+  activeIntercept,
+  overdriveAvailable,
+  overdriveArmed,
+  onToggleOverdrive,
+  onTriggerIntercept,
+  interceptLoading,
+  onSubmitAnswer,
+  submitting,
+  fuzzySuggestions,
+  onClearFuzzy,
+  errorMessage,
+}: InterrogationConsoleProps) {
+  const [inputValue, setInputValue] = useState('');
+  const [showHint, setShowHint] = useState(false);
+  const [blitzEnabled, setBlitzEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('purgatory_blitz') === '1';
+  });
+  const [blitzSeconds, setBlitzSeconds] = useState(30);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const helpId = useId();
+
+  useEffect(() => {
+    setBlitzSeconds(30);
+  }, [roundIndex]);
+
+  useEffect(() => {
+    if (!blitzEnabled || submitting) return;
+    const id = window.setInterval(() => {
+      setBlitzSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [blitzEnabled, submitting, roundIndex]);
+
+  const toggleBlitz = () => {
+    const next = !blitzEnabled;
+    setBlitzEnabled(next);
+    setBlitzSeconds(30);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('purgatory_blitz', next ? '1' : '0');
+    }
+  };
+
+  const categoryLabel = copy.categories[categoryType] ?? categoryType.toUpperCase();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = inputValue.trim();
+    if (!trimmed || submitting) return;
+    await onSubmitAnswer(trimmed, null);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && e.nativeEvent.isComposing) {
+      e.preventDefault();
+    }
+  };
+
+  return (
+    <section
+      aria-label={`${copy.roundLabel} ${roundIndex}`}
+      className={`cel-card animate-panel-enter rounded-2xl p-2.5 sm:p-6 ${
+        overdriveArmed
+          ? 'ring-2 ring-[#fcd34d] shadow-[0_6px_0_#140c24,0_0_28px_rgba(252,211,77,0.25)]'
+          : ''
+      }`}
+    >
+      {/* Trial Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="font-mono-tech rounded-lg border-2 border-[#140c24] bg-[#fcd34d] px-2 py-0.5 text-[11px] font-extrabold tracking-[0.12em] text-[#140c24] uppercase shadow-[0_2px_0_#140c24] sm:px-2.5 sm:py-1 sm:text-xs">
+            {copy.roundLabel} 0{roundIndex} / 07
+          </span>
+          <span className="font-mono-tech rounded-lg border border-[#433470] bg-[#1b1433] px-2 py-0.5 text-[10px] tracking-[0.1em] text-[#c2b8de] uppercase sm:py-1 sm:text-[11px]">
+            {categoryLabel}
+          </span>
+          {answerPoolSize && answerPoolSize > 0 ? (
+            <span className="font-mono-tech rounded-lg border border-[#433470] bg-[#1b1433] px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] text-[#67e8f9] uppercase sm:py-1 sm:text-[11px]">
+              {locale === 'ru' ? `БАЗА: ${answerPoolSize}` : `POOL: ${answerPoolSize}`}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleBlitz}
+            aria-pressed={blitzEnabled}
+            className={`font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
+              blitzEnabled
+                ? blitzSeconds <= 8
+                  ? 'bg-[#fb4d58] text-[#fdf8ef]'
+                  : 'bg-[#fcd34d] text-[#140c24]'
+                : 'bg-[#241b44] text-[#c2b8de] hover:border-[#fcd34d] hover:text-[#fdf8ef]'
+            }`}
+          >
+            <span>⚡</span>
+            <span>
+              {blitzEnabled
+                ? `${blitzSeconds}s`
+                : locale === 'ru'
+                  ? 'Блиц'
+                  : 'Blitz'}
+            </span>
+          </button>
+
+          {hint ? (
+            <button
+              type="button"
+              onClick={() => setShowHint((v) => !v)}
+              aria-expanded={showHint}
+              className="pg-trigger font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] bg-[#241b44] px-2 py-1 text-[11px] font-bold text-[#c2b8de] shadow-[0_2px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:text-[#fdf8ef] sm:px-2.5 sm:py-1.5 sm:text-xs"
+            >
+              <ScrollGuideIcon size={24} />
+              <span className="hidden sm:inline">{copy.hintToggle}</span>
+              <span className="sm:hidden">{locale === 'ru' ? 'Оракул' : 'Oracle'}</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {blitzEnabled ? (
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full border border-[#140c24] bg-[#1b1433]">
+          <div
+            className={`h-full transition-all duration-1000 ease-linear ${
+              blitzSeconds <= 8 ? 'bg-[#fb4d58]' : 'bg-[#fcd34d]'
+            }`}
+            style={{ width: `${(blitzSeconds / 30) * 100}%` }}
+          />
+        </div>
+      ) : null}
+
+      {/* Prompt */}
+      <h2 className="mt-2 text-base leading-snug font-bold tracking-tight text-[#fdf8ef] sm:mt-4 sm:text-2xl">
+        {prompt}
+      </h2>
+
+      {showHint && hint ? (
+        <p className="cel-subcard mt-2 rounded-xl px-3 py-2 text-xs leading-relaxed text-[#c2b8de] sm:text-sm">
+          {hint}
+        </p>
+      ) : null}
+
+      {/* Divine Sight Revealed Banner (Top-3 Mortal Traps) */}
+      {activeIntercept && activeIntercept.roundIndex === roundIndex ? (
+        <div
+          role="status"
+          className="animate-panel-enter mt-2 rounded-xl border-2 border-[#fcd34d]/65 bg-[#2a1f4a]/95 p-2.5 shadow-[0_3px_0_#140c24] sm:mt-4 sm:p-3.5"
+        >
+          <div className="mb-1.5 flex items-center gap-2">
+            <TacticProphetEyeIcon size={28} active />
+            <span className="font-mono-tech text-[10px] font-bold tracking-[0.14em] text-[#fcd34d] uppercase">
+              {copy.interceptBannerTitle}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+            {activeIntercept.traps.map((trap, idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#fcd34d]/40 bg-[#1b1433] px-2.5 py-1.5"
+              >
+                <div className="min-w-0">
+                  <span className="font-mono-tech mr-1.5 text-[10px] text-[#c2b8de]">
+                    #{idx + 1}
+                  </span>
+                  <span className="font-mono-tech text-xs font-bold tracking-[0.08em] text-[#fdf8ef] sm:text-sm">
+                    {trap.maskedLabel}
+                  </span>
+                </div>
+                <span className="font-mono-tech shrink-0 text-xs font-bold text-[#fb4d58]">
+                  {(trap.effectiveShare * 100).toFixed(1)}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Compact 2-Column Tactical Modifiers Row */}
+      <div className="mt-2 grid grid-cols-2 gap-1.5 sm:mt-4 sm:gap-2.5">
+        <button
+          type="button"
+          onClick={onTriggerIntercept}
+          disabled={!interceptAvailable || interceptLoading || Boolean(activeIntercept)}
+          className={`pg-trigger tap-target flex items-center justify-between rounded-xl border-2 px-2 py-1.5 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
+            activeIntercept
+              ? 'border-[#140c24] bg-[#fcd34d]/18 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
+              : interceptAvailable
+                ? 'border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356]'
+                : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+            <TacticProphetEyeIcon
+              size={34}
+              active={Boolean(activeIntercept)}
+              className="h-7 w-7 shrink-0 sm:h-9 sm:w-9"
+            />
+            <div className="min-w-0">
+              <div className="font-mono-tech truncate text-[10px] font-bold tracking-[0.04em] uppercase sm:text-xs sm:tracking-[0.06em]">
+                {interceptAvailable || activeIntercept
+                  ? copy.interceptBtn
+                  : copy.interceptUsed}
+              </div>
+              <div className="truncate text-[10px] leading-tight text-[#9e97ad] sm:hidden">
+                {copy.interceptShortDesc}
+              </div>
+              <div className="hidden text-[11px] leading-tight text-[#9e97ad] sm:block">
+                {copy.interceptDesc}
+              </div>
+            </div>
+          </div>
+          <span className="font-mono-tech ml-1.5 shrink-0 rounded-md border border-[#433470] bg-[#1b1433] px-1.5 py-0.5 text-[10px] font-bold text-[#fcd34d]">
+            {interceptAvailable ? '1/1' : '0/1'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleOverdrive}
+          disabled={!overdriveAvailable}
+          aria-pressed={overdriveArmed}
+          className={`pg-trigger tap-target flex items-center justify-between rounded-xl border-2 px-2 py-1.5 text-left transition-colors sm:px-3.5 sm:py-2.5 ${
+            overdriveArmed
+              ? 'border-[#140c24] bg-[#fcd34d]/20 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
+              : overdriveAvailable
+                ? 'border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356]'
+                : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+            <TacticWingsX2Icon
+              size={34}
+              armed={overdriveArmed}
+              active={overdriveArmed}
+              className="h-7 w-7 shrink-0 sm:h-9 sm:w-9"
+            />
+            <div className="min-w-0">
+              <div className="font-mono-tech truncate text-[10px] font-bold tracking-[0.04em] uppercase sm:text-xs sm:tracking-[0.06em]">
+                {!overdriveAvailable
+                  ? copy.overdriveUsed
+                  : overdriveArmed
+                    ? copy.overdriveActive
+                    : copy.overdriveBtn}
+              </div>
+              <div className="truncate text-[10px] leading-tight text-[#c2b8de] sm:hidden">
+                {copy.overdriveShortHint}
+              </div>
+              <div className="hidden text-[11px] leading-tight text-[#c2b8de] sm:block">
+                {copy.overdriveHint}
+              </div>
+            </div>
+          </div>
+          <span className="font-mono-tech ml-1.5 shrink-0 rounded-md border border-[#433470] bg-[#1b1433] px-1.5 py-0.5 text-[10px] font-bold text-[#fb4d58]">
+            {overdriveAvailable ? (overdriveArmed ? '×2' : '1/1') : '0/1'}
+          </span>
+        </button>
+      </div>
+
+      {/* Fuzzy Typo Confirmation Prompt */}
+      {fuzzySuggestions && fuzzySuggestions.length > 0 ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-panel-enter mt-2.5 rounded-xl border-2 border-[#67e8f9]/70 bg-[#67e8f9]/12 p-3"
+        >
+          <div className="flex items-center gap-2 text-[#67e8f9]">
+            <TypoWhisperIcon size={30} className="shrink-0" />
+            <span className="font-mono-tech text-[11px] font-bold tracking-[0.08em] uppercase sm:text-xs">
+              {copy.didYouMeanTitle}
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {fuzzySuggestions.map((item) => (
+              <button
+                key={item.answerId}
+                type="button"
+                disabled={submitting}
+                onClick={() => onSubmitAnswer(inputValue.trim(), item.answerId)}
+                className="tap-target font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-sm font-bold text-[#140c24] shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff]"
+              >
+                {copy.confirmBtn}: {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                onClearFuzzy();
+                inputRef.current?.focus();
+              }}
+              className="tap-target font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3.5 py-2 text-sm text-[#c2b8de] shadow-[0_3px_0_#140c24] transition-colors hover:text-[#fdf8ef]"
+            >
+              {copy.editBtn}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Inline Answer Form */}
+      <form onSubmit={handleSubmit} className="mt-2 sm:mt-5">
+        <label
+          htmlFor={inputId}
+          className="font-mono-tech mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#c2b8de] uppercase sm:mb-2 sm:text-[11px]"
+        >
+          {copy.inputLabel}
+        </label>
+        <div className="flex flex-row gap-2 sm:gap-2.5">
+          <input
+            ref={inputRef}
+            id={inputId}
+            name="coverAnswer"
+            type="text"
+            value={inputValue}
+            onChange={(e) => {
+              setInputValue(e.target.value);
+              if (fuzzySuggestions) onClearFuzzy();
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={copy.inputPlaceholder}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="send"
+            aria-describedby={errorMessage ? helpId : undefined}
+            aria-invalid={errorMessage ? 'true' : undefined}
+            className="dossier-input font-mono-tech min-w-0 flex-1 rounded-xl border-2 border-[#7c66bd]/45 bg-[#160f30]/58 px-3 py-2 text-[#fdf8ef] backdrop-blur-sm placeholder:text-[#c2b8de]/55 focus:border-[#fcd34d] focus:outline-none sm:px-4 sm:py-3"
+          />
+          <button
+            type="submit"
+            disabled={submitting || !inputValue.trim()}
+            aria-label={submitting ? copy.submittingBtn : copy.submitBtn}
+            className={`pg-trigger tap-target font-mono-tech inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-[#140c24] px-3.5 py-2 text-xs font-extrabold tracking-[0.08em] uppercase shadow-[0_3px_0_#140c24] transition-colors sm:px-5 sm:py-3 sm:text-sm ${
+              overdriveArmed
+                ? 'bg-[#fcd34d] text-[#140c24] hover:bg-[#fde073] disabled:bg-[#fcd34d]/40'
+                : 'bg-[#fdf8ef] text-[#140c24] hover:bg-white disabled:bg-[#fdf8ef]/35'
+            } disabled:cursor-not-allowed`}
+          >
+            <SubmitSealIcon size={28} />
+            <span className="hidden sm:inline">
+              {submitting ? copy.submittingBtn : copy.submitBtn}
+            </span>
+          </button>
+        </div>
+
+        {errorMessage ? (
+          <p
+            id={helpId}
+            role="status"
+            aria-live="polite"
+            className="mt-2 text-xs font-medium text-[#e13b45] sm:text-sm"
+          >
+            {errorMessage}
+          </p>
+        ) : null}
+      </form>
+    </section>
+  );
+}

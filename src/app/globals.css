@@ -1,0 +1,230 @@
+@import "tailwindcss";
+@import "../styles/purgatory-icons.css";
+
+:root {
+  color-scheme: dark;
+  --bg-obsidian: #1b1433;
+  --bg-panel: #241b44;
+  --bg-elevated: #2f2356;
+  --border-subtle: #433470;
+  --border-strong: #624d99;
+  --cel-ink: #140c24;
+  --text-primary: #fdf8ef;
+  --text-muted: #c2b8de;
+  --accent-heaven: #fcd34d;
+  --accent-angel: #67e8f9;
+  --accent-pilgrim: #a7f3d0;
+  --accent-tempted: #fb923c;
+  --accent-hell: #fb4d58;
+}
+
+@layer base {
+  :root {
+    --target-size: 24px;
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --target-size: 44px;
+    }
+  }
+
+  html {
+    scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  html,
+  body {
+    min-height: 100%;
+    background-color: var(--bg-obsidian);
+    color: var(--text-primary);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-wrap: break-word;
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse 90% 50% at 50% 0%, rgba(252, 211, 77, 0.16), transparent 65%),
+      radial-gradient(ellipse 90% 50% at 50% 100%, rgba(251, 77, 88, 0.18), transparent 65%),
+      linear-gradient(180deg, #251c48 0%, #1b1433 48%, #271530 100%);
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  input,
+  button,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-heaven);
+    outline-offset: 2px;
+  }
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dossier-input {
+  font-size: max(1rem, 1em);
+  min-height: 48px;
+}
+
+.tap-target {
+  min-height: max(44px, var(--target-size));
+}
+
+.icon-btn-touch {
+  position: relative;
+}
+
+@media (pointer: coarse) {
+  .icon-btn-touch::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+/* Cel-shaded Purgatory glass surfaces & layered artwork masks */
+.cel-card {
+  background: linear-gradient(180deg, rgba(42, 30, 80, 0.56) 0%, rgba(24, 16, 50, 0.68) 100%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
+  border: 2px solid rgba(20, 12, 36, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 24px rgba(167, 139, 250, 0.08),
+    0 6px 0 rgba(16, 9, 32, 0.88),
+    0 18px 42px rgba(8, 4, 20, 0.55);
+}
+
+.cel-subcard {
+  background: rgba(20, 14, 44, 0.48);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(124, 102, 189, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 3px 0 rgba(14, 8, 28, 0.65);
+}
+
+.bg-heaven-fade {
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.65) 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.65) 62%, transparent 100%);
+}
+
+.bg-hell-fade {
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.68) 65%, transparent 100%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.68) 65%, transparent 100%);
+}
+
+/* Native <dialog> containment and backdrop rules */
+dialog.dossier-dialog {
+  margin: auto;
+  padding: 0;
+  border: 2px solid rgba(20, 12, 36, 0.95);
+  background: linear-gradient(180deg, rgba(45, 34, 82, 0.72) 0%, rgba(24, 17, 48, 0.82) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+  color: var(--text-primary);
+  max-width: min(92vw, 36rem);
+  width: 100%;
+  border-radius: 1rem;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 0 rgba(16, 9, 32, 0.9),
+    0 24px 64px rgba(8, 5, 18, 0.78);
+}
+
+dialog.dossier-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.dossier-dialog::backdrop {
+  background-color: rgba(6, 5, 10, 0.8);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Reduced-motion safe animations */
+@media (prefers-reduced-motion: no-preference) {
+  .animate-stamp-in {
+    animation: stampSlam 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .animate-panel-enter {
+    animation: panelSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .animate-radar-pulse {
+    animation: radarPulse 2.4s ease-in-out infinite;
+  }
+
+  .animate-soul-float {
+    animation: soulFloat 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes stampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.22) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes panelSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes radarPulse {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes soulFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@media (forced-colors: active) {
+  dialog.dossier-dialog {
+    border: 2px solid CanvasText;
+  }
+}

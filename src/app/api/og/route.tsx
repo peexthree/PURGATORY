@@ -1,0 +1,233 @@
+import { ImageResponse } from 'next/og';
+import type { NextRequest } from 'next/server';
+
+const TIER_META: Record<
+  string,
+  { color: string; bg: string; labelEn: string; labelRu: string }
+> = {
+  G: { color: '#F5C451', bg: '#2B220B', labelEn: 'SERAPH', labelRu: 'СЕРАФИМ' },
+  S: { color: '#67E8F9', bg: '#0E2433', labelEn: 'ANGELIC', labelRu: 'АНГЕЛ' },
+  C: { color: '#A7F3D0', bg: '#0D261E', labelEn: 'PILGRIM', labelRu: 'ПИЛИГРИМ' },
+  E: { color: '#FB923C', bg: '#2E170A', labelEn: 'TEMPTED', labelRu: 'СОБЛАЗН' },
+  B: { color: '#E13B45', bg: '#330D12', labelEn: 'DAMNED', labelRu: 'НИЗВЕРЖЕН' },
+};
+
+const RANK_LABELS: Record<string, { en: string; ru: string }> = {
+  PHANTOM: { en: 'ARCHANGEL', ru: 'АРХАНГЕЛ' },
+  OPERATIVE: { en: 'ASCENDED', ru: 'ВОЗНЕСЁННЫЙ' },
+  SLEEPER: { en: 'WANDERER', ru: 'СКИТАЛЕЦ' },
+  COMPROMISED: { en: 'SINNER', ru: 'ГРЕШНИК' },
+  BURN_NOTICE: { en: 'ABYSSAL', ru: 'БЕЗДНА' },
+};
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const isRu = searchParams.get('lang') === 'ru';
+  const caseNum = (searchParams.get('case') ?? '001').slice(0, 6);
+  const score = (searchParams.get('score') ?? '8420').slice(0, 10);
+  const threat = (searchParams.get('threat') ?? '18').slice(0, 4);
+  const top = (searchParams.get('top') ?? '4').slice(0, 4);
+  const rankKey = (searchParams.get('rank') ?? 'PHANTOM').slice(0, 18).toUpperCase();
+  const rankPair = RANK_LABELS[rankKey];
+  const rankDisplay = rankPair ? (isRu ? rankPair.ru : rankPair.en) : rankKey;
+  const patternRaw = (searchParams.get('pattern') ?? 'G,S,C,G,S,E,G').split(',').slice(0, 7);
+
+  const isInfernal = rankKey === 'BURN_NOTICE' || rankKey === 'COMPROMISED';
+  const verdictColor = isInfernal ? '#E13B45' : '#F5C451';
+  const verdictBg = isInfernal ? '#2D0C10' : '#261E0A';
+
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          background: 'linear-gradient(180deg, #251C48 0%, #1B1433 52%, #271530 100%)',
+          color: '#FDF8EF',
+          padding: '52px',
+          fontFamily: isRu ? 'sans-serif' : 'monospace',
+          border: '8px solid #140C24',
+        }}
+      >
+        {/* Top Judgment Header */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            borderBottom: '3px solid #433470',
+            paddingBottom: '24px',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE', letterSpacing: '0.18em' }}>
+              {isRu ? 'РАЙ ИЛИ АД // СУДНЫЙ ДЕНЬ ДУШИ' : 'HEAVEN OR HELL // DAILY SOUL JUDGMENT'}
+            </div>
+            <div style={{ display: 'flex', fontSize: 48, fontWeight: 800, marginTop: '8px', letterSpacing: '0.06em' }}>
+              {isRu ? `ЧИСТИЛИЩЕ // СУД #${caseNum}` : `PURGATORY // TRIAL #${caseNum}`}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              padding: '12px 24px',
+              borderRadius: '14px',
+              border: `3px solid ${verdictColor}`,
+              color: verdictColor,
+              fontSize: 28,
+              fontWeight: 800,
+              letterSpacing: '0.12em',
+              backgroundColor: verdictBg,
+            }}
+          >
+            {rankDisplay}
+          </div>
+        </div>
+
+        {/* Center Metrics Row */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            gap: '24px',
+            marginTop: '16px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              backgroundColor: '#241B44',
+              border: '3px solid #140C24',
+              borderRadius: '16px',
+              padding: '28px',
+            }}
+          >
+            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE' }}>
+              {isRu ? 'БЛАГОДАТЬ' : 'CELESTIAL GRACE'}
+            </div>
+            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#FCD34D', marginTop: '8px' }}>
+              {score}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              backgroundColor: '#241B44',
+              border: '3px solid #140C24',
+              borderRadius: '16px',
+              padding: '28px',
+            }}
+          >
+            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE' }}>
+              {isRu ? 'МЕСТО В МИРЕ' : 'MORTAL STANDING'}
+            </div>
+            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#67E8F9', marginTop: '8px' }}>
+              {isRu ? `ТОП ${top}%` : `TOP ${top}%`}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              backgroundColor: '#241B44',
+              border: '3px solid #140C24',
+              borderRadius: '16px',
+              padding: '28px',
+            }}
+          >
+            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE' }}>
+              {isRu ? 'ВЕС ГРЕХА' : 'SIN WEIGHT'}
+            </div>
+            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#FB4D58', marginTop: '8px' }}>
+              {threat}%
+            </div>
+          </div>
+        </div>
+
+        {/* 7 Trials Seals Strip */}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            marginTop: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', fontSize: 16, color: '#C2B8DE', letterSpacing: '0.16em' }}>
+            {isRu ? 'ПРОФИЛЬ 7 ИСПЫТАНИЙ (БЕЗ СПОЙЛЕРОВ)' : '7-TRIAL ASCENSION PROFILE (NO SPOILERS)'}
+          </div>
+          <div style={{ display: 'flex', gap: '16px' }}>
+            {patternRaw.map((code, idx) => {
+              const clean = code.replace('*', '');
+              const meta = TIER_META[clean] ?? TIER_META.C;
+              const isOverdrive = code.includes('*');
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flex: 1,
+                    height: '112px',
+                    backgroundColor: meta.bg,
+                    border: `3px solid ${meta.color}`,
+                    borderRadius: '14px',
+                    color: meta.color,
+                  }}
+                >
+                  <div style={{ display: 'flex', fontSize: 14, opacity: 0.85 }}>
+                    #{idx + 1} {isOverdrive ? 'x2' : ''}
+                  </div>
+                  <div style={{ display: 'flex', fontSize: 28, fontWeight: 800, marginTop: '6px' }}>
+                    {clean}
+                  </div>
+                  <div style={{ display: 'flex', fontSize: 12, marginTop: '4px' }}>
+                    {isRu ? meta.labelRu : meta.labelEn}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: 18,
+            color: '#C2B8DE',
+            borderTop: '3px solid #433470',
+            paddingTop: '18px',
+          }}
+        >
+          <div style={{ display: 'flex' }}>
+            {isRu ? 'ВОЗВЫСЬСЯ НАД ТОЛПОЙ // ИЗБЕГИ ПЕКЛА' : 'RISE ABOVE THE CROWD // ESCAPE INFERNO'}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', width: '48px', height: '16px', borderRadius: '6px', backgroundColor: '#FB4D58' }} />
+            <div style={{ display: 'flex', width: '96px', height: '16px', borderRadius: '6px', backgroundColor: '#FCD34D' }} />
+          </div>
+        </div>
+      </div>
+    ),
+    {
+      width: 1200,
+      height: 630,
+    },
+  );
+}

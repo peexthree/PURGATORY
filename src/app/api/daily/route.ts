@@ -1,0 +1,152 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getGameRepository } from '@/db';
+import type { Locale, RoundAftermath } from '@/db/types';
+import {
+  buildCrowdBreakdown,
+  buildInterceptHint,
+  getAgentRank,
+  getUtcDateString,
+} from '@/lib/engine';
+
+export const dynamic = 'force-dynamic';
+
+function getNextUtcMidnightIso(now: Date = new Date()): string {
+  const next = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0),
+  );
+  return next.toISOString();
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const locale: Locale = searchParams.get('locale') === 'ru' ? 'ru' : 'en';
+    const anonId = (searchParams.get('anonId') ?? '').trim();
+    const caseParam = searchParams.get('case');
+
+    if (!anonId || anonId.length < 8 || anonId.length > 64) {
+      return NextResponse.json(
+        { error: 'Valid anonId is required' },
+        { status: 400 },
+      );
+    }
+
+    const repo = getGameRepository();
+    const todayUtc = getUtcDateString();
+    const todaySet = await repo.getDailySetForDate(todayUtc);
+    const allSets = await repo.getAllPublishedSets();
+
+    if (!todaySet || allSets.length === 0) {
+      return NextResponse.json(
+        { error: 'No published daily cases found' },
+        { status: 404 },
+      );
+    }
+
+    let activeSet = todaySet;
+    if (caseParam) {
+      const requestedCase = Number(caseParam);
+      const found = allSets.find((s) => s.caseNumber === requestedCase);
+      if (found) activeSet = found;
+    }
+
+    const [questions, session] = await Promise.all([
+      repo.getQuestionsBySetId(activeSet.id),
+      repo.getOrCreateSession(anonId, activeSet.id, locale),
+    ]);
+
+    const submissions = await repo.getSessionSubmissions(session.id);
+
+    // Build aftermath metadata for any already-completed rounds (for reload persistence)
+    const aftermathByRound: Record<number, RoundAftermath> = {};
+    for (const sub of submissions) {
+      const q = questions.find((item) => item.id === sub.questionId);
+      if (!q) continue;
+      const answers = await repo.getCanonicalAnswers(q.id);
+      const totalAttempts = locale === 'ru' ? q.totalAttemptsRu : q.totalAttemptsEn;
+      const { topTraps, rarestGem } = buildCrowdBreakdown(answers, totalAttempts, locale);
+      aftermathByRound[sub.roundIndex] = {
+        submission: sub,
+        topTraps,
+        rarestGem,
+        totalCrowdPool: totalAttempts + 150,
+      };
+    }
+
+    // Restore active intercept hint if player used Intercept on an unanswered round
+    let activeIntercept = null;
+    if (session.interceptUsedRound !== null) {
+      const alreadyAnswered = submissions.some(
+        (s) => s.roundIndex === session.interceptUsedRound,
+      );
+      if (!alreadyAnswered) {
+        const q = questions.find(
+          (item) => item.roundIndex === session.interceptUsedRound,
+        );
+        if (q) {
+          const answers = await repo.getCanonicalAnswers(q.id);
+          const totalAttempts =
+            locale === 'ru' ? q.totalAttemptsRu : q.totalAttemptsEn;
+          activeIntercept = buildInterceptHint(
+            q.roundIndex,
+            answers,
+            totalAttempts,
+            locale,
+          );
+        }
+      }
+    }
+
+    let percentile: number | null = null;
+    let agentRank = null;
+    if (session.completedAt || submissions.length >= 7) {
+      percentile = await repo.getSessionPercentile(
+        activeSet.id,
+        locale,
+        session.totalStealth,
+      );
+      agentRank = getAgentRank(session.totalStealth, session.threatLevel);
+    }
+
+    const poolSizes = new Map<number, number>();
+    await Promise.all(
+      questions.map(async (q) => {
+        const ans = await repo.getCanonicalAnswers(q.id);
+        poolSizes.set(q.id, ans.length);
+      }),
+    );
+
+    return NextResponse.json({
+      dailySet: {
+        ...activeSet,
+        isTodayDaily: activeSet.id === todaySet.id,
+      },
+      todayCaseNumber: todaySet.caseNumber,
+      availableCases: allSets.map((s) => ({
+        caseNumber: s.caseNumber,
+        themeEn: s.themeEn,
+        themeRu: s.themeRu,
+        isTodayDaily: s.id === todaySet.id,
+      })),
+      questions: questions.map((q) => ({
+        id: q.id,
+        roundIndex: q.roundIndex,
+        prompt: locale === 'ru' ? q.promptRu : q.promptEn,
+        hint: locale === 'ru' ? q.hintRu : q.hintEn,
+        categoryType: q.categoryType,
+        answerPoolSize: poolSizes.get(q.id) ?? 0,
+        totalAttempts: locale === 'ru' ? q.totalAttemptsRu : q.totalAttemptsEn,
+      })),
+      session,
+      submissions,
+      aftermathByRound,
+      activeIntercept,
+      percentile,
+      agentRank,
+      nextResetUtc: getNextUtcMidnightIso(),
+    });
+  } catch (err) {
+    console.error('[GET /api/daily]', err);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

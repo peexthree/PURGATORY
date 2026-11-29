@@ -1,0 +1,774 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import type {
+  AgentRank,
+  DailySet,
+  InterceptHint,
+  Locale,
+  PlayerSession,
+  RoundAftermath,
+  RoundSubmission,
+} from '@/db/types';
+import { UI_COPY } from '@/lib/i18n';
+import type { FuzzySuggestion } from '@/lib/matching';
+import { soundFx } from '@/lib/sound';
+import {
+  loadLocalProfile,
+  recordCompletedCase,
+  saveLocalProfile,
+  type LocalProfile,
+} from '@/lib/storage';
+import { AftermathDossier } from './AftermathDossier';
+import { DossierDialog } from './DossierDialog';
+import { FinalDossierReport } from './FinalDossierReport';
+import { InterrogationConsole } from './InterrogationConsole';
+import { PurgatoryRealmBar } from './PurgatoryRealmBar';
+import {
+  BookOfFatesIcon,
+  BrandScalesIcon,
+  OracleStatsIcon,
+  ScrollGuideIcon,
+  SoundOffIcon,
+  SoundOnIcon,
+  StreakFlameIcon,
+} from './icons';
+
+interface DailyQuestionDto {
+  id: number;
+  roundIndex: number;
+  prompt: string;
+  hint: string;
+  categoryType: string;
+  answerPoolSize?: number;
+  totalAttempts?: number;
+}
+
+interface CaseOptionDto {
+  caseNumber: number;
+  themeEn: string;
+  themeRu: string;
+  isTodayDaily: boolean;
+}
+
+interface DailyApiPayload {
+  dailySet: DailySet & { isTodayDaily: boolean };
+  todayCaseNumber: number;
+  availableCases: CaseOptionDto[];
+  questions: DailyQuestionDto[];
+  session: PlayerSession;
+  submissions: RoundSubmission[];
+  aftermathByRound: Record<number, RoundAftermath>;
+  activeIntercept: InterceptHint | null;
+  percentile: number | null;
+  agentRank: AgentRank | null;
+  nextResetUtc: string;
+}
+
+export function RedactedGame() {
+  const [profile, setProfile] = useState<LocalProfile | null>(null);
+  const [selectedCaseNumber, setSelectedCaseNumber] = useState<number | null>(null);
+  const [data, setData] = useState<DailyApiPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [pendingAftermath, setPendingAftermath] = useState<RoundAftermath | null>(
+    null,
+  );
+  const [activeIntercept, setActiveIntercept] = useState<InterceptHint | null>(
+    null,
+  );
+  const [overdriveArmed, setOverdriveArmed] = useState(false);
+  const [interceptLoading, setInterceptLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [fuzzySuggestions, setFuzzySuggestions] = useState<
+    FuzzySuggestion[] | null
+  >(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [duelTarget, setDuelTarget] = useState<number | null>(null);
+  const [globalStats, setGlobalStats] = useState<{
+    completedCount: number;
+    avgGrace: number;
+    avgSin: number;
+    topGrace: number;
+  } | null>(null);
+
+  // Initialize client-only localStorage profile & URL duel/case params
+  useEffect(() => {
+    const loaded = loadLocalProfile();
+    const params = new URLSearchParams(window.location.search);
+    const caseParam = Number(params.get('case'));
+    const duelParam = Number(params.get('duel'));
+    const langParam = params.get('lang');
+
+    if (Number.isInteger(caseParam) && caseParam > 0) {
+      setSelectedCaseNumber(caseParam);
+    }
+    if (Number.isFinite(duelParam) && duelParam >= 0 && params.has('duel')) {
+      setDuelTarget(Math.round(duelParam));
+      void fetch('/api/telemetry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventName: 'duel_opened',
+          caseNumber: Number.isInteger(caseParam) && caseParam > 0 ? caseParam : 1,
+          locale: langParam === 'ru' ? 'ru' : loaded.locale,
+          anonId: loaded.anonId,
+        }),
+      }).catch(() => {});
+    }
+    if (langParam === 'en' || langParam === 'ru') {
+      const updated = { ...loaded, locale: langParam as Locale };
+      saveLocalProfile(updated);
+      setProfile(updated);
+      return;
+    }
+    setProfile(loaded);
+  }, []);
+
+  const fetchCaseState = useCallback(
+    async (anonId: string, locale: Locale, caseNum: number | null) => {
+      setLoading(true);
+      setLoadError(null);
+      setPendingAftermath(null);
+      setFuzzySuggestions(null);
+      setActionError(null);
+      setOverdriveArmed(false);
+
+      try {
+        const qs = new URLSearchParams({ anonId, locale });
+        if (caseNum !== null) qs.set('case', String(caseNum));
+        const res = await fetch(`/api/daily?${qs.toString()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const json = (await res.json()) as DailyApiPayload;
+        setData(json);
+        setActiveIntercept(json.activeIntercept);
+
+        // Keep html[lang] synced for accessibility & screen readers
+        document.documentElement.lang = locale;
+      } catch {
+        setLoadError('Failed to connect to interrogation server.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!profile) return;
+    fetchCaseState(profile.anonId, profile.locale, selectedCaseNumber);
+  }, [profile?.anonId, profile?.locale, selectedCaseNumber, fetchCaseState]);
+
+  useEffect(() => {
+    if (!statsOpen || !data?.dailySet.id) return;
+    let cancelled = false;
+    fetch(`/api/stats?setId=${data.dailySet.id}&locale=${profile?.locale ?? 'en'}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && json) setGlobalStats(json);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [statsOpen, data?.dailySet.id, profile?.locale]);
+
+  const locale: Locale = profile?.locale ?? 'en';
+  const copy = UI_COPY[locale];
+  const muted = profile?.muted ?? false;
+
+  const toggleLocale = () => {
+    if (!profile) return;
+    const nextLocale: Locale = profile.locale === 'en' ? 'ru' : 'en';
+    soundFx.click(muted);
+    const updated: LocalProfile = { ...profile, locale: nextLocale };
+    saveLocalProfile(updated);
+    setProfile(updated);
+  };
+
+  const toggleMute = () => {
+    if (!profile) return;
+    const nextMuted = !profile.muted;
+    const updated: LocalProfile = { ...profile, muted: nextMuted };
+    saveLocalProfile(updated);
+    setProfile(updated);
+    if (!nextMuted) soundFx.click(false);
+  };
+
+  const handleTriggerIntercept = async () => {
+    if (!profile || !data || interceptLoading) return;
+    const currentRound = data.submissions.length + 1;
+    setInterceptLoading(true);
+    setActionError(null);
+
+    try {
+      const res = await fetch('/api/intercept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: profile.anonId,
+          sessionId: data.session.id,
+          roundIndex: currentRound,
+          locale,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error ?? 'Intercept error');
+        return;
+      }
+      soundFx.intercept(muted);
+      setData((prev) => (prev ? { ...prev, session: json.session } : prev));
+      setActiveIntercept(json.intercept);
+    } catch {
+      setActionError('Network error during Intercept');
+    } finally {
+      setInterceptLoading(false);
+    }
+  };
+
+  const handleToggleOverdrive = () => {
+    const next = !overdriveArmed;
+    soundFx.armOverdrive(muted, next);
+    setOverdriveArmed(next);
+  };
+
+  const handleSubmitAnswer = async (
+    rawInput: string,
+    confirmedAnswerId?: number | null,
+  ) => {
+    if (!profile || !data || submitting) return;
+    const currentRound = data.submissions.length + 1;
+    setSubmitting(true);
+    setActionError(null);
+
+    try {
+      const res = await fetch('/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: profile.anonId,
+          sessionId: data.session.id,
+          roundIndex: currentRound,
+          locale,
+          rawInput,
+          overdrive: overdriveArmed,
+          confirmedAnswerId: confirmedAnswerId ?? null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error ?? 'Submission failed');
+        return;
+      }
+
+      if (json.status === 'confirm') {
+        soundFx.click(muted);
+        setFuzzySuggestions(json.suggestions);
+        return;
+      }
+
+      const aftermath = json.aftermath as RoundAftermath;
+      soundFx.stamp(muted, aftermath.submission.tier);
+
+      setFuzzySuggestions(null);
+      setOverdriveArmed(false);
+      setActiveIntercept(null);
+      setPendingAftermath(aftermath);
+
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          session: json.session,
+          submissions: [...prev.submissions, aftermath.submission],
+          aftermathByRound: {
+            ...prev.aftermathByRound,
+            [aftermath.submission.roundIndex]: aftermath,
+          },
+          percentile: json.percentile ?? prev.percentile,
+          agentRank: json.agentRank ?? prev.agentRank,
+        };
+      });
+
+      if (
+        aftermath.submission.roundIndex === 7 &&
+        json.percentile !== null &&
+        json.agentRank
+      ) {
+        const updatedProfile = recordCompletedCase(
+          profile,
+          {
+            caseNumber: data.dailySet.caseNumber,
+            dateUtc: data.dailySet.dateUtc,
+            locale,
+            totalStealth: json.session.totalStealth,
+            threatLevel: json.session.threatLevel,
+            percentile: json.percentile,
+            rank: json.agentRank,
+          },
+          data.dailySet.isTodayDaily,
+        );
+        setProfile(updatedProfile);
+      }
+    } catch {
+      setActionError('Network error submitting answer');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const currentRoundIndex = data ? Math.min(7, data.submissions.length + 1) : 1;
+  const isCompleted = Boolean(data && data.submissions.length >= 7 && !pendingAftermath);
+  const currentQuestion = data?.questions.find(
+    (q) => q.roundIndex === currentRoundIndex,
+  );
+  const pendingQuestion = pendingAftermath
+    ? data?.questions.find(
+        (q) => q.roundIndex === pendingAftermath.submission.roundIndex,
+      )
+    : null;
+
+  return (
+    <div className="relative min-h-dvh w-full overflow-x-hidden">
+      {/* Atmospheric Heaven & Hell Backdrop Artwork */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/art/bg-heaven-top.png"
+          alt=""
+          className="bg-heaven-fade absolute inset-x-0 top-0 h-52 w-full object-cover object-top opacity-75 sm:h-72 sm:opacity-85"
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/art/bg-hell-bottom.png"
+          alt=""
+          className="bg-hell-fade absolute inset-x-0 bottom-0 h-48 w-full object-cover object-bottom opacity-75 sm:h-64 sm:opacity-85"
+        />
+      </div>
+
+      {/* Desktop Flanking Mascots (1280px+) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed top-1/2 left-5 z-0 hidden -translate-y-1/2 flex-col items-center gap-2.5 select-none xl:flex 2xl:left-12"
+      >
+        <div className="animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#1e2756] ring-2 ring-[#fcd34d]/50 shadow-[0_8px_0_#140c24,0_0_36px_rgba(252,211,77,0.32)] 2xl:h-44 2xl:w-44">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/art/mascot-angel.png"
+            alt=""
+            className="h-full w-full object-cover object-center"
+          />
+        </div>
+        <span className="font-mono-tech rounded-full border-2 border-[#140c24] bg-[#fcd34d] px-3 py-0.5 text-[10px] font-extrabold tracking-[0.14em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24]">
+          {copy.realmHeaven}
+        </span>
+      </div>
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed top-1/2 right-5 z-0 hidden -translate-y-1/2 flex-col items-center gap-2.5 select-none xl:flex 2xl:right-12"
+      >
+        <div className="animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#361529] ring-2 ring-[#fb4d58]/50 shadow-[0_8px_0_#140c24,0_0_36px_rgba(251,77,88,0.32)] 2xl:h-44 2xl:w-44">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/art/mascot-devil.png"
+            alt=""
+            className="h-full w-full object-cover object-center"
+          />
+        </div>
+        <span className="font-mono-tech rounded-full border-2 border-[#140c24] bg-[#fb4d58] px-3 py-0.5 text-[10px] font-extrabold tracking-[0.14em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24]">
+          {copy.realmHell}
+        </span>
+      </div>
+
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-3 py-2.5 sm:px-6 sm:py-6">
+      {/* Top Purgatory Header */}
+      <header className="cel-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2.5 backdrop-blur-md sm:gap-3 sm:px-4 sm:py-3">
+        <div className="flex items-center gap-2.5 sm:gap-3.5">
+          <div className="pg-trigger flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#fcd34d]/20 shadow-[0_3px_0_#140c24] sm:h-13 sm:w-13">
+            <BrandScalesIcon size={38} />
+          </div>
+          <div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <h1 className="font-mono-tech text-sm font-extrabold tracking-[0.1em] text-[#fdf8ef] uppercase drop-shadow-[0_2px_0_#140c24] sm:text-lg">
+                {copy.brandPrimary}
+              </h1>
+              {data ? (
+                <span
+                  className={`font-mono-tech rounded-md border-2 border-[#140c24] px-1.5 py-0.5 text-[10px] font-bold tracking-[0.08em] uppercase shadow-[0_2px_0_#140c24] ${
+                    data.dailySet.isTodayDaily
+                      ? 'bg-[#fcd34d] text-[#140c24]'
+                      : 'bg-[#67e8f9] text-[#140c24]'
+                  }`}
+                >
+                  {data.dailySet.isTodayDaily
+                    ? copy.dailyBadge
+                    : copy.archiveBadge}{' '}
+                  #{String(data.dailySet.caseNumber).padStart(3, '0')}
+                </span>
+              ) : null}
+            </div>
+            <p className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
+              {data
+                ? locale === 'ru'
+                  ? data.dailySet.themeRu
+                  : data.dailySet.themeEn
+                : copy.brandSub}
+            </p>
+          </div>
+        </div>
+
+        {/* Header Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {profile && profile.currentStreak > 0 ? (
+            <div
+              title={copy.streakLabel}
+              className="font-mono-tech inline-flex h-10 items-center gap-1 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-sm font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-11 sm:px-3"
+            >
+              <StreakFlameIcon size={26} active />
+              <span>{profile.currentStreak}</span>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={toggleLocale}
+            className="icon-btn-touch font-mono-tech inline-flex h-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-xs font-bold tracking-[0.1em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356] sm:h-11 sm:px-3.5"
+            aria-label="Switch language"
+          >
+            {locale === 'en' ? 'RU' : 'EN'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+          >
+            {muted ? <SoundOffIcon size={30} /> : <SoundOnIcon size={30} active />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setArchiveOpen(true)}
+            aria-label={copy.archiveTitle}
+            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+          >
+            <BookOfFatesIcon size={30} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatsOpen(true)}
+            aria-label={copy.statsTitle}
+            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+          >
+            <OracleStatsIcon size={30} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRulesOpen(true)}
+            aria-label={copy.rulesTitle}
+            className="pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+          >
+            <ScrollGuideIcon size={30} />
+          </button>
+        </div>
+      </header>
+
+      {/* Main Play Surface */}
+      <main className="mt-2 flex-1 space-y-2 sm:mt-4 sm:space-y-4">
+        <p className="hidden w-fit rounded-xl border border-[#7c66bd]/45 bg-[#191233]/62 px-3 py-1.5 text-xs text-[#fdf8ef] shadow-[0_2px_0_rgba(14,8,28,0.65)] backdrop-blur-md sm:block sm:text-sm">
+          {copy.tagline}
+        </p>
+
+        {loading && !data ? (
+          <div className="cel-card rounded-2xl p-8 text-center">
+            <div className="font-mono-tech text-xs tracking-[0.16em] text-[#fcd34d] uppercase">
+              WEIGHING THE SCALES...
+            </div>
+          </div>
+        ) : loadError ? (
+          <div className="cel-card rounded-2xl border-[#fb4d58]/70 p-6 text-center text-sm text-[#fb4d58]">
+            {loadError}
+          </div>
+        ) : data ? (
+          <>
+            {duelTarget !== null && !isCompleted ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#140c24] bg-[#67e8f9]/18 px-3.5 py-2 text-xs text-[#67e8f9] shadow-[0_3px_0_#140c24]">
+                <span className="font-mono-tech font-extrabold tracking-[0.1em] uppercase">
+                  {copy.duelBannerPrefix} {duelTarget.toLocaleString()}
+                </span>
+                <span className="font-mono-tech font-bold text-[#fdf8ef]">
+                  #{String(data.dailySet.caseNumber).padStart(3, '0')}
+                </span>
+              </div>
+            ) : null}
+
+            <PurgatoryRealmBar
+              session={data.session}
+              submissions={data.submissions}
+              currentRoundIndex={
+                pendingAftermath
+                  ? pendingAftermath.submission.roundIndex
+                  : currentRoundIndex
+              }
+              copy={copy}
+            />
+
+            {pendingAftermath && pendingQuestion ? (
+              <AftermathDossier
+                aftermath={pendingAftermath}
+                prompt={pendingQuestion.prompt}
+                locale={locale}
+                isFinalRound={pendingAftermath.submission.roundIndex === 7}
+                onContinue={() => {
+                  soundFx.click(muted);
+                  setPendingAftermath(null);
+                }}
+                copy={copy}
+              />
+            ) : isCompleted && data.agentRank && data.percentile !== null ? (
+              <FinalDossierReport
+                caseNumber={data.dailySet.caseNumber}
+                isTodayDaily={data.dailySet.isTodayDaily}
+                locale={locale}
+                session={data.session}
+                submissions={data.submissions}
+                aftermathByRound={data.aftermathByRound}
+                questions={data.questions}
+                percentile={data.percentile}
+                agentRank={data.agentRank}
+                nextResetUtc={data.nextResetUtc}
+                duelTarget={duelTarget}
+                onOpenArchive={() => setArchiveOpen(true)}
+                onReturnToDaily={() => setSelectedCaseNumber(null)}
+                copy={copy}
+              />
+            ) : currentQuestion ? (
+              <InterrogationConsole
+                key={`${data.session.id}-${currentQuestion.roundIndex}`}
+                roundIndex={currentQuestion.roundIndex}
+                prompt={currentQuestion.prompt}
+                hint={currentQuestion.hint}
+                categoryType={currentQuestion.categoryType}
+                answerPoolSize={currentQuestion.answerPoolSize}
+                locale={locale}
+                copy={copy}
+                interceptAvailable={data.session.interceptUsedRound === null}
+                activeIntercept={activeIntercept}
+                overdriveAvailable={data.session.overdriveUsedRound === null}
+                overdriveArmed={overdriveArmed}
+                onToggleOverdrive={handleToggleOverdrive}
+                onTriggerIntercept={handleTriggerIntercept}
+                interceptLoading={interceptLoading}
+                onSubmitAnswer={handleSubmitAnswer}
+                submitting={submitting}
+                fuzzySuggestions={fuzzySuggestions}
+                onClearFuzzy={() => setFuzzySuggestions(null)}
+                errorMessage={actionError}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </main>
+
+      {/* Native <dialog> Modals */}
+      <DossierDialog
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        title={copy.rulesTitle}
+        closeLabel={copy.closeBtn}
+      >
+        <p className="text-sm leading-relaxed text-[#fdf8ef]">{copy.rulesIntro}</p>
+        <ul className="mt-4 space-y-2.5 text-sm text-[#c2b8de]">
+          {copy.rulesBullets.map((item, idx) => (
+            <li
+              key={idx}
+              className="cel-subcard rounded-xl px-3.5 py-2.5"
+            >
+              {item}
+            </li>
+          ))}
+        </ul>
+      </DossierDialog>
+
+      <DossierDialog
+        open={statsOpen}
+        onClose={() => setStatsOpen(false)}
+        title={copy.statsTitle}
+        closeLabel={copy.closeBtn}
+      >
+        {profile ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="cel-subcard rounded-xl p-3">
+                <div className="font-mono-tech text-[10px] tracking-[0.12em] text-[#c2b8de] uppercase">
+                  {copy.statsLabels.streak}
+                </div>
+                <div className="font-mono-tech mt-1 text-2xl font-extrabold text-[#fcd34d]">
+                  {profile.currentStreak}
+                </div>
+              </div>
+              <div className="cel-subcard rounded-xl p-3">
+                <div className="font-mono-tech text-[10px] tracking-[0.12em] text-[#c2b8de] uppercase">
+                  {copy.statsLabels.bestStreak}
+                </div>
+                <div className="font-mono-tech mt-1 text-2xl font-extrabold text-[#fdf8ef]">
+                  {profile.bestStreak}
+                </div>
+              </div>
+              <div className="cel-subcard rounded-xl p-3">
+                <div className="font-mono-tech text-[10px] tracking-[0.12em] text-[#c2b8de] uppercase">
+                  {copy.statsLabels.casesCleared}
+                </div>
+                <div className="font-mono-tech mt-1 text-2xl font-extrabold text-[#67e8f9]">
+                  {profile.history.length}
+                </div>
+              </div>
+              <div className="cel-subcard rounded-xl p-3">
+                <div className="font-mono-tech text-[10px] tracking-[0.12em] text-[#c2b8de] uppercase">
+                  {copy.statsLabels.bestStealth}
+                </div>
+                <div className="font-mono-tech mt-1 text-2xl font-extrabold text-[#a7f3d0]">
+                  {profile.bestStealth.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            {globalStats ? (
+              <div className="cel-subcard rounded-xl p-3">
+                <div className="font-mono-tech mb-2 text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
+                  {locale === 'ru'
+                    ? `Мировая статистика дела #${String(data?.dailySet.caseNumber ?? 1).padStart(3, '0')}`
+                    : `Global Case #${String(data?.dailySet.caseNumber ?? 1).padStart(3, '0')} Telemetry`}
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div>
+                    <div className="font-mono-tech text-[10px] text-[#c2b8de] uppercase">
+                      {locale === 'ru' ? 'Душ прошло' : 'Souls'}
+                    </div>
+                    <div className="font-mono-tech text-base font-extrabold text-[#fdf8ef]">
+                      {globalStats.completedCount}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono-tech text-[10px] text-[#c2b8de] uppercase">
+                      {locale === 'ru' ? 'Средняя' : 'Avg Grace'}
+                    </div>
+                    <div className="font-mono-tech text-base font-extrabold text-[#67e8f9]">
+                      {globalStats.avgGrace.toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono-tech text-[10px] text-[#c2b8de] uppercase">
+                      {locale === 'ru' ? 'Рекорд' : 'Top Grace'}
+                    </div>
+                    <div className="font-mono-tech text-base font-extrabold text-[#fcd34d]">
+                      {globalStats.topGrace.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            <div>
+              <div className="font-mono-tech mb-2 text-xs font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
+                {copy.statsLabels.recentHistory}
+              </div>
+              {profile.history.length === 0 ? (
+                <p className="text-sm text-[#c2b8de]">
+                  {copy.statsLabels.noHistory}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {profile.history.slice(0, 8).map((rec) => (
+                    <div
+                      key={`${rec.caseNumber}-${rec.locale}`}
+                      className="cel-subcard flex items-center justify-between rounded-xl px-3 py-2 text-xs"
+                    >
+                      <span className="font-mono-tech font-bold text-[#fdf8ef]">
+                        #{String(rec.caseNumber).padStart(3, '0')} [
+                        {rec.locale.toUpperCase()}]
+                      </span>
+                      <span className="font-mono-tech text-[#fcd34d]">
+                        {copy.rankNames[rec.rank]} · {copy.topPercentPrefix}{' '}
+                        {rec.percentile}%
+                      </span>
+                      <span className="font-mono-tech font-bold text-[#a7f3d0]">
+                        {rec.totalStealth.toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </DossierDialog>
+
+      <DossierDialog
+        open={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        title={copy.archiveTitle}
+        closeLabel={copy.closeBtn}
+      >
+        {data ? (
+          <div className="space-y-2">
+            {data.availableCases.map((c) => {
+              const isSelected = data.dailySet.caseNumber === c.caseNumber;
+              return (
+                <button
+                  key={c.caseNumber}
+                  type="button"
+                  onClick={() => {
+                    soundFx.click(muted);
+                    setSelectedCaseNumber(c.isTodayDaily ? null : c.caseNumber);
+                    setArchiveOpen(false);
+                  }}
+                  className={`tap-target flex w-full items-center justify-between rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                    isSelected
+                      ? 'border-[#fcd34d] bg-[#fcd34d]/15 shadow-[0_3px_0_#140c24]'
+                      : 'cel-subcard hover:border-[#fcd34d]'
+                  }`}
+                >
+                  <div>
+                    <div className="font-mono-tech flex items-center gap-2 text-xs font-bold text-[#fcd34d]">
+                      <span>#{String(c.caseNumber).padStart(3, '0')}</span>
+                      {c.isTodayDaily ? (
+                        <span className="rounded-md border border-[#140c24] bg-[#a7f3d0] px-1.5 py-0.5 text-[10px] font-extrabold text-[#140c24]">
+                          {copy.dailyBadge}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="mt-0.5 text-sm font-semibold text-[#fdf8ef]">
+                      {locale === 'ru' ? c.themeRu : c.themeEn}
+                    </div>
+                  </div>
+                  <span className="font-mono-tech text-xs text-[#c2b8de]">
+                    {copy.roundsCountLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </DossierDialog>
+      </div>
+    </div>
+  );
+}
