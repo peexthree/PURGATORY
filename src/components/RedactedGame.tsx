@@ -21,10 +21,16 @@ import {
   signInWithGoogle,
   signOutSupabase,
 } from '@/lib/supabase-client';
+import { getMascotQuip, type MascotQuip } from '@/lib/quips';
 import {
+  ACHIEVEMENTS,
   loadLocalProfile,
+  recordBargainAccepted,
   recordCompletedCase,
+  recordEndlessResult,
+  recordRareGem,
   saveLocalProfile,
+  unlockAchievements,
   type LocalProfile,
 } from '@/lib/storage';
 import { AftermathDossier } from './AftermathDossier';
@@ -97,7 +103,6 @@ export function RedactedGame() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -107,7 +112,31 @@ export function RedactedGame() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [duelTarget, setDuelTarget] = useState<number | null>(null);
+  const [duelPattern, setDuelPattern] = useState<string | null>(null);
   const [challengerName, setChallengerName] = useState<string | null>(null);
+  const [bargainLoading, setBargainLoading] = useState(false);
+  const [blitzRoundsUsed, setBlitzRoundsUsed] = useState(0);
+  const [activeQuip, setActiveQuip] = useState<MascotQuip | null>(null);
+
+  // Endless Purgatory Survival Mode state
+  const [endlessActive, setEndlessActive] = useState(false);
+  const [endlessQuestion, setEndlessQuestion] = useState<{
+    id: number;
+    prompt: string;
+    hint: string;
+    categoryType: string;
+    answerPoolSize?: number;
+  } | null>(null);
+  const [endlessGrace, setEndlessGrace] = useState(0);
+  const [endlessSin, setEndlessSin] = useState(0);
+  const [endlessStreak, setEndlessStreak] = useState(0);
+  const [endlessRounds, setEndlessRounds] = useState(0);
+  const [endlessMisses, setEndlessMisses] = useState(0);
+  const [endlessSeenIds, setEndlessSeenIds] = useState<number[]>([]);
+  const [endlessAftermath, setEndlessAftermath] = useState<RoundAftermath | null>(null);
+  const [endlessFuzzy, setEndlessFuzzy] = useState<FuzzySuggestion[] | null>(null);
+  const [endlessLoading, setEndlessLoading] = useState(false);
+  const [endlessGameOver, setEndlessGameOver] = useState(false);
   const [authUser, setAuthUser] = useState<{
     userId: string;
     displayName: string;
@@ -147,6 +176,10 @@ export function RedactedGame() {
     }
     if (challengerParam) {
       setChallengerName(challengerParam.slice(0, 40));
+    }
+    const patternParam = params.get('p');
+    if (patternParam) {
+      setDuelPattern(patternParam.slice(0, 40));
     }
     if (Number.isFinite(duelParam) && duelParam >= 0 && params.has('duel')) {
       setDuelTarget(Math.round(duelParam));
@@ -191,13 +224,6 @@ export function RedactedGame() {
         const json = (await res.json()) as DailyApiPayload;
         setData(json);
         setActiveIntercept(json.activeIntercept);
-        if (
-          json.submissions.length === 0 &&
-          typeof window !== 'undefined' &&
-          !window.localStorage.getItem('purgatory_onboarded')
-        ) {
-          setWelcomeOpen(true);
-        }
 
         // Keep html[lang] synced for accessibility & screen readers
         document.documentElement.lang = locale;
@@ -521,14 +547,67 @@ export function RedactedGame() {
     const next = !overdriveArmed;
     soundFx.armOverdrive(muted, next);
     setOverdriveArmed(next);
+    setActiveQuip(next ? getMascotQuip('overdrive_armed', locale) : null);
+  };
+
+  const handleAcceptBargain = async (kind: 'replay' | 'sight5', roundIndex: number) => {
+    if (!profile || !data || bargainLoading) return;
+    setBargainLoading(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/bargain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: profile.anonId,
+          sessionId: data.session.id,
+          roundIndex,
+          locale,
+          kind,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error ?? 'Bargain failed');
+        return;
+      }
+      soundFx.bargain(muted);
+      setActiveQuip(getMascotQuip('bargain', locale));
+      const updatedProfile = recordBargainAccepted(profile);
+      setProfile(updatedProfile);
+
+      if (kind === 'sight5') {
+        setData((prev) => (prev ? { ...prev, session: json.session } : prev));
+        if (json.intercept) setActiveIntercept(json.intercept);
+      } else {
+        setPendingAftermath(null);
+        setData((prev) => {
+          if (!prev) return prev;
+          const nextAftermath = { ...prev.aftermathByRound };
+          delete nextAftermath[roundIndex];
+          return {
+            ...prev,
+            session: json.session,
+            submissions: prev.submissions.filter((s) => s.roundIndex !== roundIndex),
+            aftermathByRound: nextAftermath,
+          };
+        });
+      }
+    } catch {
+      setActionError('Network error during bargain');
+    } finally {
+      setBargainLoading(false);
+    }
   };
 
   const handleSubmitAnswer = async (
     rawInput: string,
     confirmedAnswerId?: number | null,
+    options?: { blitzFastBonus?: boolean; blitzTimedOut?: boolean; blitzUsed?: boolean },
   ) => {
     if (!profile || !data || submitting) return;
     const currentRound = data.submissions.length + 1;
+    const streakBefore = data.session.streakCount;
     setSubmitting(true);
     setActionError(null);
 
@@ -544,6 +623,8 @@ export function RedactedGame() {
           rawInput,
           overdrive: overdriveArmed,
           confirmedAnswerId: confirmedAnswerId ?? null,
+          blitzFastBonus: Boolean(options?.blitzFastBonus),
+          blitzTimedOut: Boolean(options?.blitzTimedOut),
         }),
       });
       const json = await res.json();
@@ -555,27 +636,56 @@ export function RedactedGame() {
       if (json.status === 'confirm') {
         soundFx.click(muted);
         setFuzzySuggestions(json.suggestions);
+        setActiveQuip(getMascotQuip('fuzzy', locale));
         return;
       }
 
       const aftermath = json.aftermath as RoundAftermath;
-      soundFx.stamp(muted, aftermath.submission.tier);
+      if (options?.blitzUsed) {
+        setBlitzRoundsUsed((c) => c + 1);
+      }
 
       setFuzzySuggestions(null);
       setOverdriveArmed(false);
       setActiveIntercept(null);
+      setActiveQuip(null);
       setPendingAftermath(aftermath);
+
+      let workingProfile = profile;
+      if (
+        aftermath.submission.canonicalLabel &&
+        aftermath.submission.effectivePopularity !== null
+      ) {
+        workingProfile = recordRareGem(workingProfile, {
+          label: aftermath.submission.canonicalLabel,
+          popularity: aftermath.submission.effectivePopularity,
+          caseNumber: data.dailySet.caseNumber,
+          locale,
+        });
+      }
+
+      const unlockedNow: string[] = [];
+      if (
+        aftermath.submission.overdriveUsed &&
+        aftermath.submission.finalStealth === 0 &&
+        streakBefore >= 3
+      ) {
+        unlockedNow.push('icarus');
+      }
+
+      const nextSubmissions = [...data.submissions, aftermath.submission];
+      const nextAftermathByRound = {
+        ...data.aftermathByRound,
+        [aftermath.submission.roundIndex]: aftermath,
+      };
 
       setData((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
           session: json.session,
-          submissions: [...prev.submissions, aftermath.submission],
-          aftermathByRound: {
-            ...prev.aftermathByRound,
-            [aftermath.submission.roundIndex]: aftermath,
-          },
+          submissions: nextSubmissions,
+          aftermathByRound: nextAftermathByRound,
           percentile: json.percentile ?? prev.percentile,
           agentRank: json.agentRank ?? prev.agentRank,
         };
@@ -586,8 +696,8 @@ export function RedactedGame() {
         json.percentile !== null &&
         json.agentRank
       ) {
-        const updatedProfile = recordCompletedCase(
-          profile,
+        workingProfile = recordCompletedCase(
+          workingProfile,
           {
             caseNumber: data.dailySet.caseNumber,
             dateUtc: data.dailySet.dateUtc,
@@ -599,10 +709,149 @@ export function RedactedGame() {
           },
           data.dailySet.isTodayDaily,
         );
-        setProfile(updatedProfile);
+        if (workingProfile.currentStreak >= 3) unlockedNow.push('pilgrim_3');
+        if (json.session.threatLevel === 0) unlockedNow.push('guardian_pure');
+        if (json.agentRank === 'PHANTOM') unlockedNow.push('archangel_rank');
+        const top1Hits = nextSubmissions.filter((s) => {
+          const am = nextAftermathByRound[s.roundIndex];
+          return (
+            am &&
+            am.topTraps.length > 0 &&
+            s.canonicalAnswerId === am.topTraps[0].answerId
+          );
+        }).length;
+        if (top1Hits >= 3) unlockedNow.push('crowd_favorite');
       }
+
+      if (unlockedNow.length > 0) {
+        workingProfile = unlockAchievements(workingProfile, unlockedNow);
+      }
+      setProfile(workingProfile);
     } catch {
       setActionError('Network error submitting answer');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Endless Purgatory Survival handlers
+  const fetchNextEndlessQuestion = useCallback(
+    async (seenIds: number[]) => {
+      setEndlessLoading(true);
+      setActionError(null);
+      try {
+        const qs = new URLSearchParams({
+          locale,
+          exclude: seenIds.slice(-40).join(','),
+        });
+        const res = await fetch(`/api/endless?${qs.toString()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error('Failed to load endless question');
+        const json = await res.json();
+        setEndlessQuestion(json.question);
+        setEndlessSeenIds((prev) => [...prev, json.question.id]);
+      } catch {
+        setActionError(
+          locale === 'ru'
+            ? 'Не удалось загрузить вопрос выживания'
+            : 'Failed to load survival question',
+        );
+      } finally {
+        setEndlessLoading(false);
+      }
+    },
+    [locale],
+  );
+
+  const handleStartEndless = () => {
+    soundFx.click(muted);
+    setEndlessActive(true);
+    setEndlessGrace(0);
+    setEndlessSin(0);
+    setEndlessStreak(0);
+    setEndlessRounds(0);
+    setEndlessMisses(0);
+    setEndlessSeenIds([]);
+    setEndlessAftermath(null);
+    setEndlessFuzzy(null);
+    setEndlessGameOver(false);
+    void fetchNextEndlessQuestion([]);
+  };
+
+  const handleEndlessSubmit = async (
+    rawInput: string,
+    confirmedAnswerId?: number | null,
+  ) => {
+    if (!profile || !endlessQuestion || submitting) return;
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/endless', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: profile.anonId,
+          questionId: endlessQuestion.id,
+          roundNumber: endlessRounds + 1,
+          locale,
+          rawInput,
+          streakBefore: endlessStreak,
+          currentThreatLevel: endlessSin,
+          confirmedAnswerId: confirmedAnswerId ?? null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error ?? 'Endless submission failed');
+        return;
+      }
+      if (json.status === 'confirm') {
+        soundFx.click(muted);
+        setEndlessFuzzy(json.suggestions);
+        return;
+      }
+      const aftermath = json.aftermath as RoundAftermath;
+      setEndlessFuzzy(null);
+      setEndlessAftermath(aftermath);
+
+      const nextGrace = endlessGrace + aftermath.submission.finalStealth;
+      const nextSin = Math.max(
+        0,
+        Math.min(100, endlessSin + aftermath.submission.threatDelta),
+      );
+      const nextMisses =
+        aftermath.submission.tier === 'BURNED'
+          ? endlessMisses + 1
+          : endlessMisses;
+      const nextRounds = endlessRounds + 1;
+
+      setEndlessGrace(nextGrace);
+      setEndlessSin(nextSin);
+      setEndlessStreak(json.newStreak ?? 0);
+      setEndlessMisses(nextMisses);
+      setEndlessRounds(nextRounds);
+
+      if (
+        aftermath.submission.canonicalLabel &&
+        aftermath.submission.effectivePopularity !== null
+      ) {
+        const updated = recordRareGem(profile, {
+          label: aftermath.submission.canonicalLabel,
+          popularity: aftermath.submission.effectivePopularity,
+          caseNumber: 0,
+          locale,
+        });
+        setProfile(updated);
+      }
+
+      if (nextSin >= 100 || nextMisses >= 3) {
+        setEndlessGameOver(true);
+        const updated = recordEndlessResult(profile, nextRounds, nextGrace);
+        setProfile(updated);
+      }
+    } catch {
+      setActionError('Network error in Endless Survival');
     } finally {
       setSubmitting(false);
     }
@@ -656,6 +905,11 @@ export function RedactedGame() {
         <span className="font-mono-tech rounded-full border-2 border-[#140c24] bg-[#fcd34d] px-3 py-0.5 text-[10px] font-extrabold tracking-[0.14em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24]">
           {copy.realmHeaven}
         </span>
+        {activeQuip?.speaker === 'angel' ? (
+          <div className="animate-panel-enter max-w-[180px] rounded-xl border-2 border-[#140c24] bg-[#fdf8ef] px-2.5 py-1.5 text-center text-[11px] font-bold text-[#140c24] shadow-[0_3px_0_#140c24]">
+            {activeQuip.text}
+          </div>
+        ) : null}
       </div>
 
       <div
@@ -673,6 +927,11 @@ export function RedactedGame() {
         <span className="font-mono-tech rounded-full border-2 border-[#140c24] bg-[#fb4d58] px-3 py-0.5 text-[10px] font-extrabold tracking-[0.14em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24]">
           {copy.realmHell}
         </span>
+        {activeQuip?.speaker === 'devil' ? (
+          <div className="animate-panel-enter max-w-[180px] rounded-xl border-2 border-[#140c24] bg-[#fb4d58] px-2.5 py-1.5 text-center text-[11px] font-bold text-[#fdf8ef] shadow-[0_3px_0_#140c24]">
+            {activeQuip.text}
+          </div>
+        ) : null}
       </div>
 
       <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-3 py-2.5 sm:px-6 sm:py-6">
@@ -913,6 +1172,129 @@ export function RedactedGame() {
           <div className="cel-card rounded-2xl border-[#fb4d58]/70 p-6 text-center text-sm text-[#fb4d58]">
             {loadError}
           </div>
+        ) : endlessActive ? (
+          <div className="space-y-3">
+            {/* Endless Survival Telemetry Bar */}
+            <div className="cel-card flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3 sm:p-4">
+              <div>
+                <div className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#fb4d58] uppercase">
+                  {locale === 'ru'
+                    ? '🔥 БЕСКОНЕЧНОЕ ЧИСТИЛИЩЕ'
+                    : '🔥 ENDLESS PURGATORY'}
+                </div>
+                <div className="font-mono-tech mt-0.5 flex flex-wrap items-center gap-3 text-xs font-extrabold text-[#fdf8ef] sm:text-sm">
+                  <span className="text-[#fcd34d]">
+                    {copy.stealthLabel}: {endlessGrace.toLocaleString()}
+                  </span>
+                  <span className="text-[#fb4d58]">
+                    {copy.threatLabel}: {endlessSin}%
+                  </span>
+                  <span className="text-[#67e8f9]">
+                    {locale === 'ru' ? `Раунд: ${endlessRounds}` : `Round: ${endlessRounds}`}
+                  </span>
+                  <span className="text-[#c2b8de]">
+                    {locale === 'ru'
+                      ? `Промахи: ${endlessMisses}/3`
+                      : `Misses: ${endlessMisses}/3`}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEndlessActive(false);
+                  setEndlessAftermath(null);
+                  setEndlessGameOver(false);
+                }}
+                className="font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3 py-1.5 text-xs font-bold text-[#fdf8ef] uppercase shadow-[0_2px_0_#140c24] hover:border-[#fcd34d]"
+              >
+                {locale === 'ru' ? '← Выйти' : '← Exit'}
+              </button>
+            </div>
+
+            {endlessAftermath && endlessQuestion ? (
+              <AftermathDossier
+                aftermath={endlessAftermath}
+                prompt={endlessQuestion.prompt}
+                locale={locale}
+                isFinalRound={endlessGameOver}
+                muted={muted}
+                onContinue={() => {
+                  soundFx.click(muted);
+                  if (endlessGameOver) {
+                    setEndlessAftermath(null);
+                  } else {
+                    setEndlessAftermath(null);
+                    void fetchNextEndlessQuestion(endlessSeenIds);
+                  }
+                }}
+                copy={copy}
+              />
+            ) : endlessGameOver ? (
+              <div className="cel-card animate-panel-enter space-y-4 rounded-2xl p-6 text-center">
+                <div className="font-mono-tech text-xs font-bold tracking-[0.14em] text-[#fb4d58] uppercase">
+                  {locale === 'ru' ? 'ДУША ПАЛА В БЕЗДНУ' : 'SOUL CLAIMED BY THE ABYSS'}
+                </div>
+                <h2 className="font-mono-tech text-2xl font-extrabold text-[#fcd34d]">
+                  {locale === 'ru'
+                    ? `Пройдено раундов: ${endlessRounds}`
+                    : `Rounds Survived: ${endlessRounds}`}
+                </h2>
+                <p className="font-mono-tech text-sm text-[#fdf8ef]">
+                  {copy.stealthLabel}: {endlessGrace.toLocaleString()} ·{' '}
+                  {locale === 'ru'
+                    ? `Рекорд: ${profile?.endlessBestRounds ?? endlessRounds} раундов`
+                    : `Best: ${profile?.endlessBestRounds ?? endlessRounds} rounds`}
+                </p>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleStartEndless}
+                    className="pg-trigger font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-5 py-2.5 text-xs font-extrabold text-[#140c24] uppercase shadow-[0_3px_0_#140c24] hover:bg-[#fde073]"
+                  >
+                    {locale === 'ru' ? '🔥 Ещё раз' : '🔥 Play Again'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEndlessActive(false)}
+                    className="pg-trigger font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#241b44] px-5 py-2.5 text-xs font-bold text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] hover:border-[#67e8f9]"
+                  >
+                    {copy.returnToDaily}
+                  </button>
+                </div>
+              </div>
+            ) : endlessLoading || !endlessQuestion ? (
+              <div className="cel-card flex min-h-[240px] items-center justify-center rounded-2xl p-6">
+                <div className="font-mono-tech text-xs tracking-[0.16em] text-[#fcd34d] uppercase">
+                  {locale === 'ru' ? 'ПОИСК ИСПЫТАНИЯ...' : 'SUMMONING TRIAL...'}
+                </div>
+              </div>
+            ) : (
+              <InterrogationConsole
+                key={`endless-${endlessQuestion.id}-${endlessRounds}`}
+                roundIndex={endlessRounds + 1}
+                prompt={endlessQuestion.prompt}
+                hint={endlessQuestion.hint}
+                categoryType={endlessQuestion.categoryType}
+                answerPoolSize={endlessQuestion.answerPoolSize}
+                threatLevel={endlessSin}
+                locale={locale}
+                copy={copy}
+                interceptAvailable={false}
+                activeIntercept={null}
+                overdriveAvailable={false}
+                overdriveArmed={false}
+                onToggleOverdrive={() => {}}
+                onTriggerIntercept={async () => {}}
+                interceptLoading={false}
+                onSubmitAnswer={handleEndlessSubmit}
+                submitting={submitting}
+                fuzzySuggestions={endlessFuzzy}
+                onClearFuzzy={() => setEndlessFuzzy(null)}
+                errorMessage={actionError}
+              />
+            )}
+          </div>
         ) : data ? (
           <>
             {duelTarget !== null && !isCompleted ? (
@@ -947,6 +1329,15 @@ export function RedactedGame() {
                 prompt={pendingQuestion.prompt}
                 locale={locale}
                 isFinalRound={pendingAftermath.submission.roundIndex === 7}
+                muted={muted}
+                bargainAvailable={
+                  data.session.bargainUsedRound === null ||
+                  data.session.bargainUsedRound === undefined
+                }
+                bargainLoading={bargainLoading}
+                onAcceptReplayBargain={() =>
+                  handleAcceptBargain('replay', pendingAftermath.submission.roundIndex)
+                }
                 onContinue={() => {
                   soundFx.click(muted);
                   setPendingAftermath(null);
@@ -966,9 +1357,24 @@ export function RedactedGame() {
                 agentRank={data.agentRank}
                 nextResetUtc={data.nextResetUtc}
                 duelTarget={duelTarget}
+                duelPattern={duelPattern}
                 challengerName={accountProfile?.displayName || authUser?.displayName || null}
+                blitzCompleted={blitzRoundsUsed >= 7}
                 onOpenArchive={() => setArchiveOpen(true)}
                 onReturnToDaily={() => setSelectedCaseNumber(null)}
+                onStartEndless={handleStartEndless}
+                onRematchOtherCase={() => {
+                  const other = data.availableCases.find(
+                    (c) => c.caseNumber !== data.dailySet.caseNumber,
+                  );
+                  if (other) {
+                    setDuelTarget(null);
+                    setDuelPattern(null);
+                    setSelectedCaseNumber(other.caseNumber);
+                  } else {
+                    setArchiveOpen(true);
+                  }
+                }}
                 copy={copy}
               />
             ) : currentQuestion ? (
@@ -979,12 +1385,21 @@ export function RedactedGame() {
                 hint={currentQuestion.hint}
                 categoryType={currentQuestion.categoryType}
                 answerPoolSize={currentQuestion.answerPoolSize}
+                threatLevel={data.session.threatLevel}
                 locale={locale}
                 copy={copy}
                 interceptAvailable={data.session.interceptUsedRound === null}
                 activeIntercept={activeIntercept}
                 overdriveAvailable={data.session.overdriveUsedRound === null}
                 overdriveArmed={overdriveArmed}
+                bargainAvailable={
+                  data.session.bargainUsedRound === null ||
+                  data.session.bargainUsedRound === undefined
+                }
+                bargainLoading={bargainLoading}
+                onAcceptSight5Bargain={() =>
+                  handleAcceptBargain('sight5', currentQuestion.roundIndex)
+                }
                 onToggleOverdrive={handleToggleOverdrive}
                 onTriggerIntercept={handleTriggerIntercept}
                 interceptLoading={interceptLoading}
@@ -1000,90 +1415,6 @@ export function RedactedGame() {
       </main>
 
       {/* Native <dialog> Modals */}
-      <DossierDialog
-        open={welcomeOpen}
-        onClose={() => {
-          setWelcomeOpen(false);
-          if (typeof window !== 'undefined') {
-            window.localStorage.setItem('purgatory_onboarded', '1');
-          }
-        }}
-        title={
-          locale === 'ru'
-            ? 'ДОБРО ПОЖАЛОВАТЬ В ЧИСТИЛИЩЕ'
-            : 'WELCOME TO PURGATORY'
-        }
-        closeLabel={copy.closeBtn}
-      >
-        <div className="space-y-3 text-sm text-[#fdf8ef]">
-          <p className="leading-relaxed text-[#c2b8de]">
-            {locale === 'ru'
-              ? 'Это ежедневная игра на оригинальность. Здесь НЕЛЬЗЯ отвечать как большинство — нужно угадать точный, но максимально редкий факт.'
-              : 'This is a daily reverse-crowd trivia trial. Do NOT give the obvious answer — find a valid fact the crowd forgot.'}
-          </p>
-
-          <div className="cel-subcard rounded-xl p-3">
-            <div className="font-mono-tech text-[11px] font-bold tracking-[0.1em] text-[#fcd34d] uppercase">
-              {locale === 'ru' ? 'Пример на пальцах' : 'Quick Example'}
-            </div>
-            <p className="mt-1 text-xs text-[#c2b8de]">
-              {locale === 'ru'
-                ? 'Вопрос: «Страна без выхода к морю».'
-                : 'Prompt: "Name a landlocked country".'}
-            </p>
-            <div className="mt-2 grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
-              <div className="rounded-lg border border-[#fb4d58]/50 bg-[#fb4d58]/15 px-2.5 py-1.5 text-[#fb4d58]">
-                {locale === 'ru'
-                  ? '❌ «Швейцария» (19% толпы) → мало очков и +Грех'
-                  : '❌ "Switzerland" (19% crowd) → low points + Sin'}
-              </div>
-              <div className="rounded-lg border border-[#a7f3d0]/50 bg-[#a7f3d0]/15 px-2.5 py-1.5 text-[#a7f3d0]">
-                {locale === 'ru'
-                  ? '✅ «Бутан» (1.2% толпы) → до +1 500 Благодати!'
-                  : '✅ "Bhutan" (1.2% crowd) → up to +1,500 Grace!'}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-            <div className="cel-subcard rounded-xl p-3">
-              <div className="font-mono-tech font-bold text-[#fcd34d] uppercase">
-                {locale === 'ru' ? '👁 Око Пророка (1× за суд)' : '👁 Divine Sight (1×)'}
-              </div>
-              <p className="mt-1 text-[#c2b8de]">
-                {locale === 'ru'
-                  ? 'Покажет Топ-3 самых популярных ответа с масками, чтобы вы в них не попали.'
-                  : 'Reveals masked Top-3 crowd traps so you can avoid them.'}
-              </p>
-            </div>
-            <div className="cel-subcard rounded-xl p-3">
-              <div className="font-mono-tech font-bold text-[#fb4d58] uppercase">
-                {locale === 'ru' ? '⚡ Вера ×2 (1× за суд)' : '⚡ Faith ×2 (1×)'}
-              </div>
-              <p className="mt-1 text-[#c2b8de]">
-                {locale === 'ru'
-                  ? 'Удвоит очки, если ответ реже 10%. Но если ≥10% или ошибка — сгорите в 0!'
-                  : 'Doubles Grace if <10% rarity. ≥10% or miss burns the round to 0!'}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              soundFx.click(muted);
-              setWelcomeOpen(false);
-              if (typeof window !== 'undefined') {
-                window.localStorage.setItem('purgatory_onboarded', '1');
-              }
-            }}
-            className="pg-trigger tap-target font-mono-tech mt-1 w-full rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-3 text-sm font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073]"
-          >
-            {locale === 'ru' ? 'ПОНЯТНО, НАЧАТЬ СУД!' : 'GOT IT, BEGIN TRIAL!'}
-          </button>
-        </div>
-      </DossierDialog>
-
       <DossierDialog
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
@@ -1288,6 +1619,80 @@ export function RedactedGame() {
                     : 'SAVE PROFILE'}
             </button>
           </form>
+
+          {/* Reliquary of Rare Answers */}
+          <div className="cel-subcard rounded-xl p-3">
+            <div className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
+              {locale === 'ru'
+                ? '💎 РЕЛИКВАРИЙ РЕДКИХ ОТВЕТОВ (ТОП-10)'
+                : '💎 RARE ANSWERS RELIQUARY (TOP-10)'}
+            </div>
+            {(profile?.reliquary?.length ?? 0) === 0 ? (
+              <p className="mt-1.5 text-xs text-[#9e97ad]">
+                {locale === 'ru'
+                  ? 'Пока пусто. Назовите редкий ответ, чтобы увековечить его здесь.'
+                  : 'Empty so far. Name a rare valid answer to enshrine it here.'}
+              </p>
+            ) : (
+              <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {(profile?.reliquary ?? []).map((gem, idx) => (
+                  <div
+                    key={`${gem.label}-${gem.caseNumber}-${idx}`}
+                    className="flex items-center justify-between rounded-lg border border-[#433470]/60 bg-[#140e27] px-2.5 py-1.5 text-xs"
+                  >
+                    <span className="truncate font-bold text-[#fdf8ef]">
+                      {gem.label}
+                    </span>
+                    <span className="font-mono-tech ml-2 shrink-0 font-bold text-[#a7f3d0]">
+                      {(gem.popularity * 100).toFixed(2)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Light & Abyss Achievements + Endless Record */}
+          <div className="cel-subcard rounded-xl p-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#67e8f9] uppercase">
+                {locale === 'ru'
+                  ? '⚖️ ПЕЧАТИ СВЕТА И БЕЗДНЫ'
+                  : '⚖️ SEALS OF LIGHT & ABYSS'}
+              </span>
+              {(profile?.endlessBestRounds ?? 0) > 0 ? (
+                <span className="font-mono-tech text-[10px] font-bold text-[#fb4d58]">
+                  {locale === 'ru'
+                    ? `🔥 Выживание: ${profile?.endlessBestRounds} р.`
+                    : `🔥 Endless: ${profile?.endlessBestRounds} rds`}
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {ACHIEVEMENTS.map((ach) => {
+                const unlocked = profile?.achievements?.includes(ach.id) ?? false;
+                return (
+                  <div
+                    key={ach.id}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                      unlocked
+                        ? ach.branch === 'light'
+                          ? 'border-[#fcd34d]/60 bg-[#fcd34d]/12 text-[#fdf8ef]'
+                          : 'border-[#fb4d58]/60 bg-[#fb4d58]/12 text-[#fdf8ef]'
+                        : 'border-[#433470]/40 bg-[#140e27]/60 text-[#9e97ad]/60'
+                    }`}
+                  >
+                    <div className="font-bold">
+                      {ach.icon} {locale === 'ru' ? ach.titleRu : ach.titleEn}
+                    </div>
+                    <div className="text-[10px] opacity-85">
+                      {locale === 'ru' ? ach.descRu : ach.descEn}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </DossierDialog>
 

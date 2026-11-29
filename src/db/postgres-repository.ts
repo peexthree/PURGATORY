@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS player_sessions (
   max_streak INTEGER NOT NULL DEFAULT 0,
   overdrive_used_round INTEGER NULL,
   intercept_used_round INTEGER NULL,
+  bargain_used_round INTEGER NULL,
   completed_at TIMESTAMPTZ NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (anon_id, set_id, locale)
@@ -345,6 +346,10 @@ export class PostgresGameRepository implements GameRepository {
         row.intercept_used_round !== null && row.intercept_used_round !== undefined
           ? Number(row.intercept_used_round)
           : null,
+      bargainUsedRound:
+        row.bargain_used_round !== null && row.bargain_used_round !== undefined
+          ? Number(row.bargain_used_round)
+          : null,
       completedAt: row.completed_at ? String(row.completed_at) : null,
       createdAt: String(row.created_at),
     };
@@ -490,6 +495,100 @@ export class PostgresGameRepository implements GameRepository {
       [roundIndex, sessionId],
     );
     return res.rows[0] ? this.mapSession(res.rows[0]) : null;
+  }
+
+  async applyDevilsBargain(params: {
+    sessionId: number;
+    roundIndex: number;
+    kind: 'replay' | 'sight5';
+  }): Promise<PlayerSession | null> {
+    await this.ensureInitialized();
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const sRes = await client.query(
+        'SELECT * FROM player_sessions WHERE id = $1 FOR UPDATE',
+        [params.sessionId],
+      );
+      const sessionRow = sRes.rows[0] as Record<string, unknown> | undefined;
+      if (!sessionRow || sessionRow.bargain_used_round !== null) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      if (params.kind === 'sight5') {
+        const nextThreat = Math.min(100, Number(sessionRow.threat_level) + 15);
+        const upd = await client.query(
+          'UPDATE player_sessions SET bargain_used_round = $1, threat_level = $2 WHERE id = $3 RETURNING *',
+          [params.roundIndex, nextThreat, params.sessionId],
+        );
+        await client.query('COMMIT');
+        return this.mapSession(upd.rows[0]);
+      }
+
+      const subRes = await client.query(
+        'SELECT * FROM round_submissions WHERE session_id = $1 AND round_index = $2',
+        [params.sessionId, params.roundIndex],
+      );
+      const subRow = subRes.rows[0] as Record<string, unknown> | undefined;
+      if (!subRow) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      let restoredStreak = 0;
+      if (params.roundIndex > 1) {
+        const prevRes = await client.query(
+          'SELECT streak_after FROM round_submissions WHERE session_id = $1 AND round_index = $2',
+          [params.sessionId, params.roundIndex - 1],
+        );
+        if (prevRes.rows[0]) {
+          restoredStreak = Number(prevRes.rows[0].streak_after);
+        }
+      }
+
+      await client.query(
+        'DELETE FROM round_submissions WHERE session_id = $1 AND round_index = $2',
+        [params.sessionId, params.roundIndex],
+      );
+
+      const nextStealth = Math.max(
+        0,
+        Number(sessionRow.total_stealth) - Number(subRow.final_stealth),
+      );
+      const nextThreat = Math.max(
+        0,
+        Math.min(
+          100,
+          Number(sessionRow.threat_level) - Number(subRow.threat_delta) + 18,
+        ),
+      );
+
+      const upd = await client.query(
+        `UPDATE player_sessions
+         SET bargain_used_round = $1,
+             total_stealth = $2,
+             threat_level = $3,
+             streak_count = $4,
+             completed_at = NULL
+         WHERE id = $5
+         RETURNING *`,
+        [
+          params.roundIndex,
+          nextStealth,
+          nextThreat,
+          restoredStreak,
+          params.sessionId,
+        ],
+      );
+      await client.query('COMMIT');
+      return this.mapSession(upd.rows[0]);
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async getFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number> {

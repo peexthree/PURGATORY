@@ -261,7 +261,7 @@ test('evaluateRoundScore handles Ghost Chain and Double Agent risk/reward', () =
   assert.equal(commonBackfire.newStreak, 0);
   assert.equal(commonBackfire.threatDelta, 28);
 
-  const burned = evaluateRoundScore({
+    const burned = evaluateRoundScore({
     effectivePopularity: null,
     streakBeforeRound: 3,
     overdriveUsed: false,
@@ -269,6 +269,28 @@ test('evaluateRoundScore handles Ghost Chain and Double Agent risk/reward', () =
   assert.equal(burned.tier, 'BURNED');
   assert.equal(burned.finalStealth, 0);
   assert.equal(burned.threatDelta, 25);
+
+  const purityHalo = evaluateRoundScore({
+    effectivePopularity: 0.008,
+    streakBeforeRound: 0,
+    overdriveUsed: false,
+    currentThreatLevel: 0,
+    blitzFastBonus: true,
+  });
+  assert.equal(purityHalo.purityHalo, true);
+  assert.equal(purityHalo.redemptionBonus, false);
+  assert.equal(purityHalo.blitzBonus, true);
+  assert.equal(purityHalo.finalStealth, Math.round((purityHalo.baseStealth + 150) * 1.15));
+
+  const redemption = evaluateRoundScore({
+    effectivePopularity: 0.008,
+    streakBeforeRound: 0,
+    overdriveUsed: false,
+    currentThreatLevel: 25,
+  });
+  assert.equal(redemption.purityHalo, false);
+  assert.equal(redemption.redemptionBonus, true);
+  assert.equal(redemption.threatDelta, -12);
 });
 
 test('buildInterceptHint masks Top-3 crowd traps descending by popularity', () => {
@@ -381,7 +403,7 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
           sessionId,
           roundIndex: 1,
           locale: 'ru',
-          rawInput: 'Бурнуди',
+          rawInput: 'Шиперке',
           overdrive: false,
         }),
       }),
@@ -399,7 +421,7 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
           sessionId,
           roundIndex: 1,
           locale: 'ru',
-          rawInput: 'Швейцаряи',
+          rawInput: 'Лабрадро',
           overdrive: false,
         }),
       }),
@@ -417,7 +439,7 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
           sessionId,
           roundIndex: 1,
           locale: 'ru',
-          rawInput: 'Бурнуди',
+          rawInput: 'Шиперке',
           overdrive: false,
         }),
       }),
@@ -438,7 +460,7 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
           sessionId,
           roundIndex: 1,
           locale: 'ru',
-          rawInput: 'Бурунди',
+          rawInput: 'Шипперке',
           overdrive: false,
         }),
       }),
@@ -471,7 +493,7 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
           sessionId,
           roundIndex: 2,
           locale: 'ru',
-          rawInput: 'Осмий',
+          rawInput: 'Трюфель',
           overdrive: true,
         }),
       }),

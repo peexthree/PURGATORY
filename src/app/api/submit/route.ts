@@ -23,13 +23,19 @@ export async function POST(request: NextRequest) {
       rawInput?: string;
       overdrive?: boolean;
       confirmedAnswerId?: number | null;
+      blitzFastBonus?: boolean;
+      blitzTimedOut?: boolean;
     };
 
     const anonId = (body.anonId ?? '').trim();
     const sessionId = Number(body.sessionId);
     const roundIndex = Number(body.roundIndex);
     const locale: Locale = body.locale === 'ru' ? 'ru' : 'en';
-    const rawInput = (body.rawInput ?? '').trim().slice(0, 120);
+    const blitzTimedOut = Boolean(body.blitzTimedOut);
+    const blitzFastBonus = !blitzTimedOut && Boolean(body.blitzFastBonus);
+    const rawInput = blitzTimedOut
+      ? '[BLITZ_TIMEOUT]'
+      : (body.rawInput ?? '').trim().slice(0, 120);
     const overdriveRequested = Boolean(body.overdrive);
     const confirmedAnswerId =
       body.confirmedAnswerId !== undefined && body.confirmedAnswerId !== null
@@ -91,11 +97,13 @@ export async function POST(request: NextRequest) {
     }
 
     const answers = await repo.getCanonicalAnswers(question.id);
-    const match = matchAnswer(rawInput, answers, locale, { confirmedAnswerId });
+    const match = blitzTimedOut
+      ? ({ status: 'unrecognized' } as const)
+      : matchAnswer(rawInput, answers, locale, { confirmedAnswerId });
 
     // Non-penalizing fuzzy typo confirmation ("Did you mean...?") capped at 2x per round
     let fuzzyCapReached = false;
-    if (match.status === 'confirm') {
+    if (!blitzTimedOut && match.status === 'confirm') {
       const usedPrompts = await repo.getFuzzyPromptCount(session.id, roundIndex);
       if (usedPrompts < MAX_FUZZY_PROMPTS_PER_ROUND) {
         const newUsed = await repo.incrementFuzzyPromptCount(session.id, roundIndex);
@@ -128,7 +136,7 @@ export async function POST(request: NextRequest) {
         nextTotalAttempts,
         prior,
       );
-    } else {
+    } else if (!blitzTimedOut) {
       // Log unrecognized or fuzzy-cap-exceeded inputs for future dictionary curation
       await repo.recordUnmatchedInput(
         question.id,
@@ -142,6 +150,8 @@ export async function POST(request: NextRequest) {
       effectivePopularity,
       streakBeforeRound: session.streakCount,
       overdriveUsed: overdriveRequested,
+      currentThreatLevel: session.threatLevel,
+      blitzFastBonus,
     });
 
     const newMaxStreak = Math.max(session.maxStreak, evaluation.newStreak);
@@ -209,6 +219,9 @@ export async function POST(request: NextRequest) {
         topTraps,
         rarestGem,
         totalCrowdPool: nextTotalAttempts + BAYESIAN_ALPHA,
+        purityHalo: evaluation.purityHalo,
+        redemptionBonus: evaluation.redemptionBonus,
+        blitzBonus: evaluation.blitzBonus,
       },
       percentile,
       agentRank,

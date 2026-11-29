@@ -61,6 +61,16 @@ export const soundFx = {
       playTone(360, 0.07, 'triangle', 0.03, 0);
     }
   },
+  weighTick(muted: boolean, progress: number) {
+    if (muted) return;
+    const freq = 300 + Math.max(0, Math.min(1, progress)) * 560;
+    playTone(freq, 0.045, 'triangle', 0.022, 0);
+  },
+  bargain(muted: boolean) {
+    if (muted) return;
+    playTone(165, 0.18, 'sawtooth', 0.045, 0);
+    playTone(207.65, 0.24, 'sawtooth', 0.04, 0.09);
+  },
   stamp(muted: boolean, tier: ClearanceTier) {
     if (muted) return;
     if (tier === 'GHOST') {

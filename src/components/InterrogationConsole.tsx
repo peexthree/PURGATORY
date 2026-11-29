@@ -12,24 +12,35 @@ import {
   TypoWhisperIcon,
 } from './icons';
 
+export interface SubmitAnswerOptions {
+  blitzFastBonus?: boolean;
+  blitzTimedOut?: boolean;
+  blitzUsed?: boolean;
+}
+
 interface InterrogationConsoleProps {
   roundIndex: number;
   prompt: string;
   hint: string;
   categoryType: string;
   answerPoolSize?: number;
+  threatLevel?: number;
   locale: Locale;
   copy: UiStrings;
   interceptAvailable: boolean;
   activeIntercept: InterceptHint | null;
   overdriveAvailable: boolean;
   overdriveArmed: boolean;
+  bargainAvailable?: boolean;
+  bargainLoading?: boolean;
+  onAcceptSight5Bargain?: () => Promise<void>;
   onToggleOverdrive: () => void;
   onTriggerIntercept: () => Promise<void>;
   interceptLoading: boolean;
   onSubmitAnswer: (
     rawInput: string,
     confirmedAnswerId?: number | null,
+    options?: SubmitAnswerOptions,
   ) => Promise<void>;
   submitting: boolean;
   fuzzySuggestions: FuzzySuggestion[] | null;
@@ -43,12 +54,16 @@ export function InterrogationConsole({
   hint,
   categoryType,
   answerPoolSize,
+  threatLevel = 0,
   locale,
   copy,
   interceptAvailable,
   activeIntercept,
   overdriveAvailable,
   overdriveArmed,
+  bargainAvailable = false,
+  bargainLoading = false,
+  onAcceptSight5Bargain,
   onToggleOverdrive,
   onTriggerIntercept,
   interceptLoading,
@@ -65,12 +80,14 @@ export function InterrogationConsole({
     return window.localStorage.getItem('purgatory_blitz') === '1';
   });
   const [blitzSeconds, setBlitzSeconds] = useState(30);
+  const blitzTimeoutFiredRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const helpId = useId();
 
   useEffect(() => {
     setBlitzSeconds(30);
+    blitzTimeoutFiredRef.current = false;
   }, [roundIndex]);
 
   useEffect(() => {
@@ -81,10 +98,26 @@ export function InterrogationConsole({
     return () => window.clearInterval(id);
   }, [blitzEnabled, submitting, roundIndex]);
 
+  useEffect(() => {
+    if (
+      blitzEnabled &&
+      blitzSeconds === 0 &&
+      !submitting &&
+      !blitzTimeoutFiredRef.current
+    ) {
+      blitzTimeoutFiredRef.current = true;
+      void onSubmitAnswer('__BLITZ_TIMEOUT__', null, {
+        blitzTimedOut: true,
+        blitzUsed: true,
+      });
+    }
+  }, [blitzEnabled, blitzSeconds, submitting, onSubmitAnswer]);
+
   const toggleBlitz = () => {
     const next = !blitzEnabled;
     setBlitzEnabled(next);
     setBlitzSeconds(30);
+    blitzTimeoutFiredRef.current = false;
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('purgatory_blitz', next ? '1' : '0');
     }
@@ -96,7 +129,10 @@ export function InterrogationConsole({
     e.preventDefault();
     const trimmed = inputValue.trim();
     if (!trimmed || submitting) return;
-    await onSubmitAnswer(trimmed, null);
+    await onSubmitAnswer(trimmed, null, {
+      blitzFastBonus: blitzEnabled && blitzSeconds >= 20,
+      blitzUsed: blitzEnabled,
+    });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -143,22 +179,26 @@ export function InterrogationConsole({
             onClick={toggleBlitz}
             data-tip={
               locale === 'ru'
-                ? 'Таймер 30 сек на раунд (опционально)'
-                : 'Optional 30s timer per trial'
+                ? 'Блиц 30с: ответ <10с даёт +15% Благодати; 0с = Пекло!'
+                : 'Blitz 30s: <10s earns +15% Grace; 0s = Inferno!'
             }
             aria-pressed={blitzEnabled}
             className={`pg-tip font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
               blitzEnabled
                 ? blitzSeconds <= 8
                   ? 'bg-[#fb4d58] text-[#fdf8ef]'
-                  : 'bg-[#fcd34d] text-[#140c24]'
+                  : blitzSeconds >= 20
+                    ? 'bg-[#67e8f9] text-[#140c24]'
+                    : 'bg-[#fcd34d] text-[#140c24]'
                 : 'bg-[#241b44] text-[#c2b8de] hover:border-[#fcd34d] hover:text-[#fdf8ef]'
             }`}
           >
             <span>⚡</span>
             <span>
               {blitzEnabled
-                ? `${blitzSeconds}s`
+                ? blitzSeconds >= 20
+                  ? `${blitzSeconds}s (+15%)`
+                  : `${blitzSeconds}s`
                 : locale === 'ru'
                   ? 'Блиц'
                   : 'Blitz'}
@@ -257,7 +297,9 @@ export function InterrogationConsole({
             activeIntercept
               ? 'border-[#140c24] bg-[#fcd34d]/18 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
               : interceptAvailable
-                ? 'border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356]'
+                ? `border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356] ${
+                    roundIndex === 2 ? 'ring-2 ring-[#fcd34d]/80 animate-pulse' : ''
+                  }`
                 : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
           }`}
         >
@@ -300,7 +342,9 @@ export function InterrogationConsole({
             overdriveArmed
               ? 'border-[#140c24] bg-[#fcd34d]/20 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
               : overdriveAvailable
-                ? 'border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356]'
+                ? `border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356] ${
+                    roundIndex === 3 ? 'ring-2 ring-[#fb4d58]/80 animate-pulse' : ''
+                  }`
                 : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
           }`}
         >
@@ -332,6 +376,28 @@ export function InterrogationConsole({
           </span>
         </button>
       </div>
+
+      {/* Devil's Bargain (5-trap Sight when Sin >= 20%) */}
+      {bargainAvailable &&
+      threatLevel >= 20 &&
+      !activeIntercept &&
+      onAcceptSight5Bargain ? (
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#fb4d58]/60 bg-[#361529]/75 px-3 py-2">
+          <span className="text-[11px] text-[#fda4af] sm:text-xs">
+            {locale === 'ru'
+              ? '😈 Сделка с Бесом: вскрою Топ-5 ловушек за +15% Греха'
+              : "😈 Devil's Bargain: reveal Top-5 crowd traps for +15% Sin"}
+          </span>
+          <button
+            type="button"
+            disabled={bargainLoading}
+            onClick={() => void onAcceptSight5Bargain()}
+            className="pg-trigger font-mono-tech shrink-0 rounded-lg border border-[#140c24] bg-[#fb4d58] px-2.5 py-1 text-[10px] font-extrabold text-[#fdf8ef] uppercase shadow-[0_2px_0_#140c24] hover:bg-[#ff6670] disabled:opacity-50 sm:text-xs"
+          >
+            {bargainLoading ? '...' : locale === 'ru' ? 'ВСКРЫТЬ 5' : 'REVEAL 5'}
+          </button>
+        </div>
+      ) : null}
 
       {/* Fuzzy Typo Confirmation Prompt */}
       {fuzzySuggestions && fuzzySuggestions.length > 0 ? (
@@ -377,8 +443,8 @@ export function InterrogationConsole({
         {roundIndex === 1 ? (
           <p className="mb-2 rounded-lg border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2.5 py-1.5 text-[11px] text-[#fde68a] sm:text-xs">
             {locale === 'ru'
-              ? '💡 Совет: НЕ пишите очевидное — вспоминайте самый редкий, но точный ответ.'
-              : '💡 Tip: Do NOT pick the obvious answer — aim for the rarest valid fact.'}
+              ? '💡 Избегай банальностей: «Яблоко» даст гроши, а «Фейхоа» вознесёт в Рай.'
+              : '💡 Avoid obvious picks: "Apple" earns crumbs, while "Feijoa" lifts you to Heaven.'}
           </p>
         ) : null}
         <label

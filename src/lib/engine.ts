@@ -55,14 +55,25 @@ export interface ScoreEvaluation {
   finalStealth: number;
   threatDelta: number;
   newStreak: number;
+  purityHalo: boolean;
+  redemptionBonus: boolean;
+  blitzBonus: boolean;
 }
 
 export function evaluateRoundScore(params: {
   effectivePopularity: number | null;
   streakBeforeRound: number;
   overdriveUsed: boolean;
+  currentThreatLevel?: number;
+  blitzFastBonus?: boolean;
 }): ScoreEvaluation {
-  const { effectivePopularity, streakBeforeRound, overdriveUsed } = params;
+  const {
+    effectivePopularity,
+    streakBeforeRound,
+    overdriveUsed,
+    currentThreatLevel = 0,
+    blitzFastBonus = false,
+  } = params;
 
   if (effectivePopularity === null) {
     return {
@@ -72,6 +83,9 @@ export function evaluateRoundScore(params: {
       finalStealth: 0,
       threatDelta: overdriveUsed ? 32 : 25,
       newStreak: 0,
+      purityHalo: false,
+      redemptionBonus: false,
+      blitzBonus: false,
     };
   }
 
@@ -82,11 +96,25 @@ export function evaluateRoundScore(params: {
 
   let finalStealth = Math.round(baseStealth * streakMult);
   let threatDelta = 0;
+  let purityHalo = false;
+  let redemptionBonus = false;
+  let blitzBonus = false;
 
-  if (tier === 'GHOST') threatDelta = -4;
-  else if (tier === 'SHADOW') threatDelta = 0;
-  else if (tier === 'COVERT') threatDelta = 6;
-  else threatDelta = 18;
+  if (tier === 'GHOST') {
+    if (currentThreatLevel > 0) {
+      threatDelta = -12;
+      redemptionBonus = true;
+    } else {
+      threatDelta = -4;
+      purityHalo = true;
+    }
+  } else if (tier === 'SHADOW') {
+    threatDelta = 0;
+  } else if (tier === 'COVERT') {
+    threatDelta = 6;
+  } else {
+    threatDelta = 18;
+  }
 
   if (overdriveUsed) {
     if (isRare) {
@@ -96,7 +124,18 @@ export function evaluateRoundScore(params: {
       // Double Agent backfire when picking a common >=10% answer
       finalStealth = 0;
       threatDelta = 28;
+      purityHalo = false;
+      redemptionBonus = false;
     }
+  }
+
+  if (purityHalo && finalStealth > 0) {
+    finalStealth += 150;
+  }
+
+  if (blitzFastBonus && finalStealth > 0) {
+    finalStealth = Math.round(finalStealth * 1.15);
+    blitzBonus = true;
   }
 
   const newStreak =
@@ -109,6 +148,9 @@ export function evaluateRoundScore(params: {
     finalStealth,
     threatDelta,
     newStreak,
+    purityHalo,
+    redemptionBonus,
+    blitzBonus,
   };
 }
 
@@ -173,9 +215,10 @@ export function buildInterceptHint(
   answers: CanonicalAnswer[],
   totalAttempts: number,
   locale: Locale,
+  limit: number = 3,
 ): InterceptHint {
   const { topTraps } = buildCrowdBreakdown(answers, totalAttempts, locale);
-  const traps = topTraps.slice(0, 3).map((item) => {
+  const traps = topTraps.slice(0, Math.max(1, Math.min(5, limit))).map((item) => {
     const masked = maskTrapLabel(item.label);
     return {
       ...masked,

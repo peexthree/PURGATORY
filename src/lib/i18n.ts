@@ -189,7 +189,7 @@ export const UI_COPY: Record<Locale, UiStrings> = {
       BURNED: 'DAMNED',
     },
     tierDescs: {
-      GHOST: 'Pure Empyrean (<1.5%) · -4% Sin',
+      GHOST: 'Pure Empyrean (<1.5%) · -12% Sin or +150 Purity',
       SHADOW: 'Celestial flight (1.5%–6%) · 0% Sin',
       COVERT: 'Steady ascent (6%–18%) · +6% Sin',
       EXPOSED: 'Crowd temptation (>=18%) · +18% Sin',
@@ -321,7 +321,7 @@ export const UI_COPY: Record<Locale, UiStrings> = {
       BURNED: 'НИЗВЕРЖЕН',
     },
     tierDescs: {
-      GHOST: 'Чистый Эмпирей (<1.5%) · -4% Греха',
+      GHOST: 'Чистый Эмпирей (<1.5%) · -12% Греха или +150 Нимб',
       SHADOW: 'Крылатый взлёт (1.5%–6%) · 0% Греха',
       COVERT: 'Верный шаг (6%–18%) · +6% Греха',
       EXPOSED: 'Соблазн толпы (≥18%) · +18% Греха',
@@ -377,21 +377,51 @@ export function formatShareText(params: {
   rank: AgentRank;
   submissions: RoundSubmission[];
   originUrl?: string;
+  blitzCompleted?: boolean;
+  bargainUsed?: boolean;
 }): string {
-  const { locale, caseNumber, totalStealth, threatLevel, percentile, rank, submissions, originUrl } =
-    params;
+  const {
+    locale,
+    caseNumber,
+    totalStealth,
+    threatLevel,
+    percentile,
+    rank,
+    submissions,
+    originUrl,
+    blitzCompleted = false,
+    bargainUsed = false,
+  } = params;
   const caseStr = String(caseNumber).padStart(3, '0');
   const pips = submissions
     .map((s) => `${s.overdriveUsed ? '⚡' : ''}${TIER_EMOJI[s.tier] ?? '⚖️'}`)
     .join('');
 
+  const validPops = submissions
+    .map((s) => s.effectivePopularity)
+    .filter((p): p is number => p !== null);
+  const minPop = validPops.length > 0 ? Math.min(...validPops) : null;
+
   if (locale === 'ru') {
     const rankLabel = UI_COPY.ru.rankNames[rank];
+    const hookLine =
+      minPop !== null
+        ? `💎 Самый редкий ответ: ${(minPop * 100).toFixed(1)}% (скрыто)`
+        : '';
+    const extraTags = [
+      blitzCompleted ? '⚡ БЛИЦ' : '',
+      bargainUsed ? '😈 Сделка с Бесом' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
     return [
-      `${RANK_EMOJI[rank]} ЧИСТИЛИЩЕ // СУД #${caseStr}`,
+      `${RANK_EMOJI[rank]} ЧИСТИЛИЩЕ // СУД #${caseStr}${blitzCompleted ? ' ⚡ БЛИЦ' : ''}`,
       `ПРИГОВОР: ${rankLabel} · ТОП ${percentile}%`,
       `БЛАГОДАТЬ: ${totalStealth.toLocaleString('ru-RU')} · ГРЕХ: ${threatLevel}%`,
       pips,
+      hookLine,
+      extraTags && !blitzCompleted ? extraTags : bargainUsed ? '😈 Сделка с Бесом' : '',
       originUrl ?? '',
     ]
       .filter(Boolean)
@@ -399,11 +429,17 @@ export function formatShareText(params: {
   }
 
   const rankLabel = UI_COPY.en.rankNames[rank];
+  const hookLine =
+    minPop !== null
+      ? `💎 Rarest answer: ${(minPop * 100).toFixed(1)}% (hidden)`
+      : '';
   return [
-    `${RANK_EMOJI[rank]} PURGATORY // TRIAL #${caseStr}`,
+    `${RANK_EMOJI[rank]} PURGATORY // TRIAL #${caseStr}${blitzCompleted ? ' ⚡ BLITZ' : ''}`,
     `VERDICT: ${rankLabel} · TOP ${percentile}%`,
     `GRACE: ${totalStealth.toLocaleString('en-US')} · SIN: ${threatLevel}%`,
     pips,
+    hookLine,
+    bargainUsed ? "😈 Devil's Bargain" : '',
     originUrl ?? '',
   ]
     .filter(Boolean)

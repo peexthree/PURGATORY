@@ -14,6 +14,80 @@ export interface CompletedCaseRecord {
   rank: AgentRank;
 }
 
+export interface ReliquaryGem {
+  label: string;
+  popularity: number; // 0..1
+  caseNumber: number;
+  locale: Locale;
+}
+
+export interface AchievementDef {
+  id: string;
+  branch: 'light' | 'abyss';
+  icon: string;
+  titleRu: string;
+  titleEn: string;
+  descRu: string;
+  descEn: string;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  {
+    id: 'pilgrim_3',
+    branch: 'light',
+    icon: '🕊️',
+    titleRu: 'Пилигрим',
+    titleEn: 'Pilgrim',
+    descRu: 'Серия из 3+ ежедневных судов подряд',
+    descEn: '3+ daily trials streak',
+  },
+  {
+    id: 'guardian_pure',
+    branch: 'light',
+    icon: '🛡️',
+    titleRu: 'Хранитель Чистоты',
+    titleEn: 'Pure Guardian',
+    descRu: 'Завершить суд с 0% Греха',
+    descEn: 'Finish a trial with 0% Sin',
+  },
+  {
+    id: 'archangel_rank',
+    branch: 'light',
+    icon: '👑',
+    titleRu: 'Архангел',
+    titleEn: 'Archangel',
+    descRu: 'Достичь ранга АРХАНГЕЛ',
+    descEn: 'Achieve ARCHANGEL rank',
+  },
+  {
+    id: 'crowd_favorite',
+    branch: 'abyss',
+    icon: '🐑',
+    titleRu: 'Любимец толпы',
+    titleEn: 'Crowd Favorite',
+    descRu: '3 раза за суд попасть в #1 ответ толпы',
+    descEn: 'Hit the #1 crowd trap 3 times in one trial',
+  },
+  {
+    id: 'sold_soul',
+    branch: 'abyss',
+    icon: '😈',
+    titleRu: 'Продажная душа',
+    titleEn: 'Sold Soul',
+    descRu: 'Принять 5 Сделок с Бесом',
+    descEn: "Accept 5 Devil's Bargains",
+  },
+  {
+    id: 'icarus',
+    branch: 'abyss',
+    icon: '🔥',
+    titleRu: 'Икар',
+    titleEn: 'Icarus',
+    descRu: 'Сгореть на Вере ×2 при серии ×1.35',
+    descEn: 'Burn on Faith ×2 with a ×1.35 streak',
+  },
+];
+
 export interface LocalProfile {
   version: 1;
   anonId: string;
@@ -24,6 +98,11 @@ export interface LocalProfile {
   lastDailyDateUtc: string | null;
   bestStealth: number;
   history: CompletedCaseRecord[];
+  reliquary: ReliquaryGem[];
+  achievements: string[];
+  bargainsAccepted: number;
+  endlessBestRounds: number;
+  endlessBestGrace: number;
 }
 
 function generateAnonId(): string {
@@ -51,6 +130,11 @@ export function loadLocalProfile(): LocalProfile {
       lastDailyDateUtc: null,
       bestStealth: 0,
       history: [],
+      reliquary: [],
+      achievements: [],
+      bargainsAccepted: 0,
+      endlessBestRounds: 0,
+      endlessBestGrace: 0,
     };
   }
 
@@ -69,6 +153,11 @@ export function loadLocalProfile(): LocalProfile {
           lastDailyDateUtc: parsed.lastDailyDateUtc ?? null,
           bestStealth: Number(parsed.bestStealth ?? 0),
           history: Array.isArray(parsed.history) ? parsed.history.slice(0, 30) : [],
+          reliquary: Array.isArray(parsed.reliquary) ? parsed.reliquary.slice(0, 10) : [],
+          achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
+          bargainsAccepted: Number(parsed.bargainsAccepted ?? 0),
+          endlessBestRounds: Number(parsed.endlessBestRounds ?? 0),
+          endlessBestGrace: Number(parsed.endlessBestGrace ?? 0),
         };
       }
     }
@@ -86,6 +175,11 @@ export function loadLocalProfile(): LocalProfile {
     lastDailyDateUtc: null,
     bestStealth: 0,
     history: [],
+    reliquary: [],
+    achievements: [],
+    bargainsAccepted: 0,
+    endlessBestRounds: 0,
+    endlessBestGrace: 0,
   };
   saveLocalProfile(fresh);
   return fresh;
@@ -143,6 +237,72 @@ export function recordCompletedCase(
     lastDailyDateUtc: nextLastDaily,
     bestStealth: Math.max(profile.bestStealth, record.totalStealth),
     history: nextHistory,
+  };
+  saveLocalProfile(updated);
+  return updated;
+}
+
+export function recordRareGem(
+  profile: LocalProfile,
+  gem: ReliquaryGem,
+): LocalProfile {
+  const existing = profile.reliquary ?? [];
+  if (
+    existing.some(
+      (g) => g.label === gem.label && g.caseNumber === gem.caseNumber,
+    )
+  ) {
+    return profile;
+  }
+  const next = [...existing, gem]
+    .sort((a, b) => a.popularity - b.popularity)
+    .slice(0, 10);
+  const updated: LocalProfile = { ...profile, reliquary: next };
+  saveLocalProfile(updated);
+  return updated;
+}
+
+export function unlockAchievements(
+  profile: LocalProfile,
+  newIds: string[],
+): LocalProfile {
+  if (newIds.length === 0) return profile;
+  const set = new Set(profile.achievements ?? []);
+  let changed = false;
+  for (const id of newIds) {
+    if (!set.has(id)) {
+      set.add(id);
+      changed = true;
+    }
+  }
+  if (!changed) return profile;
+  const updated: LocalProfile = { ...profile, achievements: Array.from(set) };
+  saveLocalProfile(updated);
+  return updated;
+}
+
+export function recordBargainAccepted(profile: LocalProfile): LocalProfile {
+  const nextCount = (profile.bargainsAccepted ?? 0) + 1;
+  const set = new Set(profile.achievements ?? []);
+  if (nextCount >= 5) set.add('sold_soul');
+  const updated: LocalProfile = {
+    ...profile,
+    bargainsAccepted: nextCount,
+    achievements: Array.from(set),
+  };
+  saveLocalProfile(updated);
+  return updated;
+}
+
+export function recordEndlessResult(
+  profile: LocalProfile,
+  rounds: number,
+  grace: number,
+): LocalProfile {
+  const updated: LocalProfile = {
+    ...profile,
+    endlessBestRounds: Math.max(profile.endlessBestRounds ?? 0, rounds),
+    endlessBestGrace: Math.max(profile.endlessBestGrace ?? 0, grace),
   };
   saveLocalProfile(updated);
   return updated;

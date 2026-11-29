@@ -60,6 +60,7 @@ export interface PlayerSession {
   maxStreak: number;
   overdriveUsedRound: number | null;
   interceptUsedRound: number | null;
+  bargainUsedRound?: number | null;
   completedAt: string | null;
   createdAt: string;
 }
@@ -106,6 +107,9 @@ export interface RoundAftermath {
   topTraps: CrowdTopEntry[];
   rarestGem: CrowdTopEntry | null;
   totalCrowdPool: number;
+  purityHalo?: boolean;
+  redemptionBonus?: boolean;
+  blitzBonus?: boolean;
 }
 
 export interface GameRepository {
@@ -123,6 +127,11 @@ export interface GameRepository {
   getSessionById(sessionId: number): Promise<PlayerSession | null>;
   getSessionSubmissions(sessionId: number): Promise<RoundSubmission[]>;
   markInterceptUsed(sessionId: number, roundIndex: number): Promise<PlayerSession | null>;
+  applyDevilsBargain(params: {
+    sessionId: number;
+    roundIndex: number;
+    kind: 'replay' | 'sight5';
+  }): Promise<PlayerSession | null>;
   getFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number>;
   incrementFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number>;
   recordUnmatchedInput(

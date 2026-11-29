@@ -121,6 +121,7 @@ export class SqliteGameRepository implements GameRepository {
         max_streak INTEGER NOT NULL DEFAULT 0,
         overdrive_used_round INTEGER NULL,
         intercept_used_round INTEGER NULL,
+        bargain_used_round INTEGER NULL,
         completed_at TEXT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         UNIQUE (anon_id, set_id, locale)
@@ -213,6 +214,12 @@ export class SqliteGameRepository implements GameRepository {
     const cols = db.prepare(`PRAGMA table_info(user_profiles)`).all() as { name: string }[];
     if (!cols.some((c) => c.name === 'bio')) {
       db.exec(`ALTER TABLE user_profiles ADD COLUMN bio TEXT NOT NULL DEFAULT ''`);
+    }
+    const sessionCols = db
+      .prepare(`PRAGMA table_info(player_sessions)`)
+      .all() as { name: string }[];
+    if (!sessionCols.some((c) => c.name === 'bargain_used_round')) {
+      db.exec(`ALTER TABLE player_sessions ADD COLUMN bargain_used_round INTEGER NULL`);
     }
   }
 
@@ -358,6 +365,10 @@ export class SqliteGameRepository implements GameRepository {
         row.intercept_used_round === null || row.intercept_used_round === undefined
           ? null
           : Number(row.intercept_used_round),
+      bargainUsedRound:
+        row.bargain_used_round === null || row.bargain_used_round === undefined
+          ? null
+          : Number(row.bargain_used_round),
       completedAt: row.completed_at ? String(row.completed_at) : null,
       createdAt: String(row.created_at),
     };
@@ -516,6 +527,97 @@ export class SqliteGameRepository implements GameRepository {
       .prepare('SELECT * FROM player_sessions WHERE id = ?')
       .get(sessionId) as Record<string, unknown>;
     return this.mapSession(updated);
+  }
+
+  async applyDevilsBargain(params: {
+    sessionId: number;
+    roundIndex: number;
+    kind: 'replay' | 'sight5';
+  }): Promise<PlayerSession | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      const sessionRow = db
+        .prepare('SELECT * FROM player_sessions WHERE id = ?')
+        .get(params.sessionId) as Record<string, unknown> | undefined;
+      if (!sessionRow || sessionRow.bargain_used_round !== null) {
+        db.exec('ROLLBACK;');
+        return null;
+      }
+
+      if (params.kind === 'sight5') {
+        const nextThreat = Math.min(100, Number(sessionRow.threat_level) + 15);
+        db.prepare(
+          'UPDATE player_sessions SET bargain_used_round = ?, threat_level = ? WHERE id = ?',
+        ).run(params.roundIndex, nextThreat, params.sessionId);
+      } else {
+        const subRow = db
+          .prepare(
+            'SELECT * FROM round_submissions WHERE session_id = ? AND round_index = ?',
+          )
+          .get(params.sessionId, params.roundIndex) as
+          | Record<string, unknown>
+          | undefined;
+        if (!subRow) {
+          db.exec('ROLLBACK;');
+          return null;
+        }
+
+        const prevSubRow =
+          params.roundIndex > 1
+            ? (db
+                .prepare(
+                  'SELECT streak_after FROM round_submissions WHERE session_id = ? AND round_index = ?',
+                )
+                .get(params.sessionId, params.roundIndex - 1) as
+                | { streak_after: number }
+                | undefined)
+            : undefined;
+        const restoredStreak = prevSubRow ? Number(prevSubRow.streak_after) : 0;
+
+        db.prepare(
+          'DELETE FROM round_submissions WHERE session_id = ? AND round_index = ?',
+        ).run(params.sessionId, params.roundIndex);
+
+        const nextStealth = Math.max(
+          0,
+          Number(sessionRow.total_stealth) - Number(subRow.final_stealth),
+        );
+        const nextThreat = Math.max(
+          0,
+          Math.min(
+            100,
+            Number(sessionRow.threat_level) - Number(subRow.threat_delta) + 18,
+          ),
+        );
+
+        db.prepare(
+          `UPDATE player_sessions
+           SET bargain_used_round = ?,
+               total_stealth = ?,
+               threat_level = ?,
+               streak_count = ?,
+               completed_at = NULL
+           WHERE id = ?`,
+        ).run(
+          params.roundIndex,
+          nextStealth,
+          nextThreat,
+          restoredStreak,
+          params.sessionId,
+        );
+      }
+
+      db.exec('COMMIT;');
+      const updated = db
+        .prepare('SELECT * FROM player_sessions WHERE id = ?')
+        .get(params.sessionId) as Record<string, unknown>;
+      return this.mapSession(updated);
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    }
   }
 
   async getFuzzyPromptCount(sessionId: number, roundIndex: number): Promise<number> {

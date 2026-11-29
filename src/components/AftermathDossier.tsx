@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Locale, RoundAftermath } from '@/db/types';
 import type { UiStrings } from '@/lib/i18n';
+import { getMascotQuip, type MascotQuip } from '@/lib/quips';
+import { soundFx } from '@/lib/sound';
 import {
   ActionNextIcon,
   CrowdSinnersIcon,
@@ -16,6 +18,10 @@ interface AftermathDossierProps {
   prompt: string;
   locale: Locale;
   isFinalRound: boolean;
+  muted?: boolean;
+  bargainAvailable?: boolean;
+  bargainLoading?: boolean;
+  onAcceptReplayBargain?: () => Promise<void>;
   onContinue: () => void;
   copy: UiStrings;
 }
@@ -25,6 +31,10 @@ export function AftermathDossier({
   prompt,
   locale,
   isFinalRound,
+  muted = false,
+  bargainAvailable = false,
+  bargainLoading = false,
+  onAcceptReplayBargain,
   onContinue,
   copy,
 }: AftermathDossierProps) {
@@ -34,9 +44,86 @@ export function AftermathDossier({
     submission.tier === 'GHOST' ||
     submission.tier === 'SHADOW' ||
     submission.tier === 'COVERT';
-  const popPct =
+  const targetPctNum =
     submission.effectivePopularity !== null
-      ? (submission.effectivePopularity * 100).toFixed(1)
+      ? Number((submission.effectivePopularity * 100).toFixed(1))
+      : null;
+
+  const [weighingDone, setWeighingDone] = useState(false);
+  const [rollPct, setRollPct] = useState<number>(targetPctNum !== null ? 50.0 : 0);
+  const stampedRef = useRef(false);
+
+  const skipWeighing = () => {
+    if (weighingDone) return;
+    if (targetPctNum !== null) setRollPct(targetPctNum);
+    setWeighingDone(true);
+    if (!stampedRef.current) {
+      stampedRef.current = true;
+      soundFx.stamp(muted, submission.tier);
+    }
+  };
+
+  useEffect(() => {
+    stampedRef.current = false;
+    setWeighingDone(false);
+    const startPct = 50.0;
+    const endPct = targetPctNum ?? 50.0;
+    setRollPct(startPct);
+
+    const durationMs = 980;
+    const startTime = performance.now();
+    let lastTick = 0;
+    let rafId = 0;
+
+    const step = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Ease out cubic
+      const eased = 1 - Math.pow(1 - t, 3);
+      if (targetPctNum !== null) {
+        setRollPct(Number((startPct + (endPct - startPct) * eased).toFixed(1)));
+      }
+      if (now - lastTick >= 135 && t < 0.95) {
+        lastTick = now;
+        soundFx.weighTick(muted, eased);
+      }
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        setWeighingDone(true);
+        if (!stampedRef.current) {
+          stampedRef.current = true;
+          soundFx.stamp(muted, submission.tier);
+        }
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [submission.id, submission.tier, targetPctNum, muted]);
+
+  const quip: MascotQuip | null = useMemo(() => {
+    if (submission.tier === 'BURNED') return getMascotQuip('burned', locale);
+    if (
+      topTraps.length > 0 &&
+      submission.canonicalAnswerId === topTraps[0].answerId
+    ) {
+      return getMascotQuip('top1_trap', locale);
+    }
+    if (submission.tier === 'GHOST') return getMascotQuip('seraph', locale);
+    if (aftermath.blitzBonus) return getMascotQuip('blitz_fast', locale);
+    return null;
+  }, [
+    submission.tier,
+    submission.canonicalAnswerId,
+    topTraps,
+    aftermath.blitzBonus,
+    locale,
+  ]);
+
+  const popPct =
+    targetPctNum !== null
+      ? (weighingDone ? targetPctNum : rollPct).toFixed(1)
       : null;
 
   useEffect(() => {
@@ -46,16 +133,29 @@ export function AftermathDossier({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT') return;
       e.preventDefault();
-      onContinue();
+      if (!weighingDone) {
+        skipWeighing();
+      } else {
+        onContinue();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onContinue]);
+  }, [onContinue, weighingDone]);
 
   return (
     <section
       aria-label={`Trial ${submission.roundIndex} verdict`}
-      className="cel-card animate-panel-enter rounded-2xl p-4 sm:p-6"
+      onClick={() => {
+        if (!weighingDone) skipWeighing();
+      }}
+      className={`cel-card animate-panel-enter rounded-2xl p-4 sm:p-6 ${
+        !weighingDone ? 'cursor-pointer' : ''
+      } ${
+        weighingDone && submission.tier === 'BURNED'
+          ? 'ring-2 ring-[#fb4d58]/70'
+          : ''
+      }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#433470]/60 pb-4">
         <div className="min-w-0 flex-1">
@@ -68,28 +168,50 @@ export function AftermathDossier({
         </div>
 
         {/* Reactive Mascot + Animated Judgment Stamp */}
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`h-11 w-11 shrink-0 overflow-hidden rounded-full border-2 border-[#140c24] shadow-[0_3px_0_#140c24] sm:h-12 sm:w-12 ${
-              isAngelOutcome ? 'bg-[#1e2756]' : 'bg-[#361529]'
-            }`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={isAngelOutcome ? '/art/mascot-angel.png' : '/art/mascot-devil.png'}
-              alt=""
-              className="h-full w-full object-cover object-center"
-            />
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`h-11 w-11 shrink-0 overflow-hidden rounded-full border-2 border-[#140c24] shadow-[0_3px_0_#140c24] sm:h-12 sm:w-12 ${
+                isAngelOutcome ? 'bg-[#1e2756]' : 'bg-[#361529]'
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={isAngelOutcome ? '/art/mascot-angel.png' : '/art/mascot-devil.png'}
+                alt=""
+                className="h-full w-full object-cover object-center"
+              />
+            </div>
+            {weighingDone ? (
+              <div
+                className={`animate-stamp-in font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] ${style.border} ${style.bg} ${style.text}`}
+              >
+                <TierIcon tier={submission.tier} size={34} />
+                <span>{copy.tierNames[submission.tier]}</span>
+                {submission.overdriveUsed ? (
+                  <TacticWingsX2Icon size={24} armed />
+                ) : null}
+              </div>
+            ) : (
+              <div className="font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 border-[#433470] bg-[#1b1433] px-3.5 py-2 text-xs font-extrabold tracking-[0.14em] text-[#fcd34d] uppercase shadow-[0_3px_0_#140c24]">
+                <span className="animate-pulse">
+                  {locale === 'ru' ? 'ВЗВЕШИВАНИЕ...' : 'WEIGHING SOUL...'}
+                </span>
+              </div>
+            )}
           </div>
-          <div
-            className={`animate-stamp-in font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] ${style.border} ${style.bg} ${style.text}`}
-          >
-            <TierIcon tier={submission.tier} size={34} />
-            <span>{copy.tierNames[submission.tier]}</span>
-            {submission.overdriveUsed ? (
-              <TacticWingsX2Icon size={24} armed />
-            ) : null}
-          </div>
+          {weighingDone && quip ? (
+            <div
+              className={`animate-panel-enter max-w-[260px] rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                quip.speaker === 'angel'
+                  ? 'border-[#fcd34d]/50 bg-[#fcd34d]/12 text-[#fde68a]'
+                  : 'border-[#fb4d58]/50 bg-[#fb4d58]/12 text-[#fda4af]'
+              }`}
+            >
+              {quip.speaker === 'angel' ? '😇 ' : '😈 '}
+              {quip.text}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -126,14 +248,31 @@ export function AftermathDossier({
             {copy.pointsEarned}
           </div>
           <div className="font-mono-tech mt-1 text-2xl font-extrabold text-[#fcd34d]">
-            +{submission.finalStealth.toLocaleString()}
+            {weighingDone ? `+${submission.finalStealth.toLocaleString()}` : '...'}
           </div>
-          <div className="mt-1 text-xs text-[#c2b8de]">
-            {submission.overdriveUsed && submission.finalStealth > 0
-              ? copy.doubleBonusLabel
-              : submission.overdriveUsed && submission.finalStealth === 0
-                ? copy.doubleBackfireLabel
-                : `${copy.baseScoreLabel} ${submission.baseStealth.toLocaleString()}`}
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-[#c2b8de]">
+            <span>
+              {submission.overdriveUsed && submission.finalStealth > 0
+                ? copy.doubleBonusLabel
+                : submission.overdriveUsed && submission.finalStealth === 0
+                  ? copy.doubleBackfireLabel
+                  : `${copy.baseScoreLabel} ${submission.baseStealth.toLocaleString()}`}
+            </span>
+            {weighingDone && aftermath.purityHalo ? (
+              <span className="rounded bg-[#fcd34d]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#fcd34d]">
+                {locale === 'ru' ? '✨ Нимб +150' : '✨ Purity +150'}
+              </span>
+            ) : null}
+            {weighingDone && aftermath.redemptionBonus ? (
+              <span className="rounded bg-[#a7f3d0]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#a7f3d0]">
+                {locale === 'ru' ? '🔥 Искупление -12%' : '🔥 Redemption -12%'}
+              </span>
+            ) : null}
+            {weighingDone && aftermath.blitzBonus ? (
+              <span className="rounded bg-[#67e8f9]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#67e8f9]">
+                {locale === 'ru' ? '⚡ Блиц +15%' : '⚡ Blitz +15%'}
+              </span>
+            ) : null}
           </div>
         </div>
       </div>
@@ -230,13 +369,66 @@ export function AftermathDossier({
         </div>
       </div>
 
+      {/* Devil's Bargain (1x per trial on BURNED or EXPOSED) */}
+      {weighingDone &&
+      bargainAvailable &&
+      onAcceptReplayBargain &&
+      (submission.tier === 'BURNED' || submission.tier === 'EXPOSED') ? (
+        <div className="animate-panel-enter mt-4 rounded-xl border-2 border-[#fb4d58]/70 bg-[#361529]/85 p-3.5 shadow-[0_3px_0_#140c24]">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="font-mono-tech text-xs font-extrabold tracking-[0.08em] text-[#fb4d58] uppercase">
+                {locale === 'ru'
+                  ? '😈 СДЕЛКА С БЕСОМ (1× ЗА СУД)'
+                  : "😈 DEVIL'S BARGAIN (1× PER TRIAL)"}
+              </div>
+              <p className="mt-0.5 text-xs text-[#fdf8ef]/90">
+                {locale === 'ru'
+                  ? 'Спасу твою серию Крыльев и дам переиграть этот промах — цена: +18% Греха.'
+                  : "I'll save your Wings streak and let you replay this miss — price: +18% Sin."}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={bargainLoading}
+              onClick={(e) => {
+                e.stopPropagation();
+                void onAcceptReplayBargain();
+              }}
+              className="pg-trigger tap-target font-mono-tech shrink-0 rounded-xl border-2 border-[#140c24] bg-[#fb4d58] px-3.5 py-2 text-xs font-extrabold tracking-[0.06em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#ff6670] disabled:opacity-50"
+            >
+              {bargainLoading
+                ? '...'
+                : locale === 'ru'
+                  ? 'ПРИНЯТЬ (+18% ГРЕХА)'
+                  : 'ACCEPT (+18% SIN)'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Advance CTA */}
       <button
         type="button"
-        onClick={onContinue}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!weighingDone) {
+            skipWeighing();
+          } else {
+            onContinue();
+          }
+        }}
         className="pg-trigger tap-target font-mono-tech mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-[#f5c451] px-5 py-3.5 text-sm font-extrabold tracking-[0.12em] text-[#09090d] uppercase transition-colors hover:bg-[#f7d06d]"
       >
-        <span>{isFinalRound ? copy.viewFinalDossier : copy.nextCheckpoint}</span>
+        <span>
+          {!weighingDone
+            ? locale === 'ru'
+              ? 'ПРОПУСТИТЬ ВЗВЕШИВАНИЕ'
+              : 'SKIP WEIGHING'
+            : isFinalRound
+              ? copy.viewFinalDossier
+              : copy.nextCheckpoint}
+        </span>
         <ActionNextIcon size={20} />
       </button>
     </section>

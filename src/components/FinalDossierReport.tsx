@@ -33,9 +33,13 @@ interface FinalDossierReportProps {
   agentRank: AgentRank;
   nextResetUtc: string;
   duelTarget?: number | null;
+  duelPattern?: string | null;
   challengerName?: string | null;
+  blitzCompleted?: boolean;
   onOpenArchive: () => void;
   onReturnToDaily: () => void;
+  onStartEndless?: () => void;
+  onRematchOtherCase?: () => void;
   copy: UiStrings;
 }
 
@@ -68,9 +72,13 @@ export function FinalDossierReport({
   agentRank,
   nextResetUtc,
   duelTarget = null,
+  duelPattern = null,
   challengerName = null,
+  blitzCompleted = false,
   onOpenArchive,
   onReturnToDaily,
+  onStartEndless,
+  onRematchOtherCase,
   copy,
 }: FinalDossierReportProps) {
   const [copied, setCopied] = useState(false);
@@ -142,6 +150,9 @@ export function FinalDossierReport({
       rank: agentRank,
       submissions,
       originUrl: origin,
+      blitzCompleted,
+      bargainUsed:
+        session.bargainUsedRound !== null && session.bargainUsedRound !== undefined,
     });
 
     await copyTextSafe(text);
@@ -159,7 +170,8 @@ export function FinalDossierReport({
     const challengerQs = challengerName
       ? `&challenger=${encodeURIComponent(challengerName)}`
       : '';
-    const url = `${origin}/?case=${caseNumber}&duel=${session.totalStealth}&lang=${locale}${challengerQs}`;
+    const patternQs = patternParam ? `&p=${encodeURIComponent(patternParam)}` : '';
+    const url = `${origin}/?case=${caseNumber}&duel=${session.totalStealth}&lang=${locale}${challengerQs}${patternQs}`;
     const text = formatChallengeText({
       locale,
       caseNumber,
@@ -254,25 +266,95 @@ export function FinalDossierReport({
 
         {/* Duel Outcome Banner (if opened via a friend's Challenge link) */}
         {duelTarget !== null ? (
-          <div
-            className={`mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 px-4 py-2.5 shadow-[0_3px_0_#140c24] ${
-              session.totalStealth > duelTarget
-                ? 'border-[#140c24] bg-[#a7f3d0]/20 text-[#a7f3d0]'
-                : session.totalStealth === duelTarget
-                  ? 'border-[#140c24] bg-[#fcd34d]/20 text-[#fcd34d]'
-                  : 'border-[#140c24] bg-[#fb4d58]/20 text-[#fb4d58]'
-            }`}
-          >
-            <span className="font-mono-tech text-xs font-extrabold tracking-[0.12em] uppercase">
-              {session.totalStealth > duelTarget
-                ? copy.duelWon
-                : session.totalStealth === duelTarget
-                  ? copy.duelTie
-                  : copy.duelLost}
-            </span>
-            <span className="font-mono-tech text-xs font-bold text-[#fdf8ef]">
-              {session.totalStealth.toLocaleString()} vs {duelTarget.toLocaleString()}
-            </span>
+          <div className="mt-4 space-y-2.5">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 px-4 py-2.5 shadow-[0_3px_0_#140c24] ${
+                session.totalStealth > duelTarget
+                  ? 'border-[#140c24] bg-[#a7f3d0]/20 text-[#a7f3d0]'
+                  : session.totalStealth === duelTarget
+                    ? 'border-[#140c24] bg-[#fcd34d]/20 text-[#fcd34d]'
+                    : 'border-[#140c24] bg-[#fb4d58]/20 text-[#fb4d58]'
+              }`}
+            >
+              <span className="font-mono-tech text-xs font-extrabold tracking-[0.12em] uppercase">
+                {session.totalStealth > duelTarget
+                  ? copy.duelWon
+                  : session.totalStealth === duelTarget
+                    ? copy.duelTie
+                    : copy.duelLost}
+              </span>
+              <span className="font-mono-tech text-xs font-bold text-[#fdf8ef]">
+                {session.totalStealth.toLocaleString()} vs {duelTarget.toLocaleString()}
+              </span>
+            </div>
+
+            {duelPattern ? (
+              <div className="cel-subcard rounded-xl p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
+                    {locale === 'ru'
+                      ? 'РАЗБОР ДУЭЛИ ПО РАУНДАМ (БЕЗ СПОЙЛЕРОВ)'
+                      : 'ROUND-BY-ROUND DUEL BREAKDOWN'}
+                  </span>
+                  {onRematchOtherCase ? (
+                    <button
+                      type="button"
+                      onClick={onRematchOtherCase}
+                      className="font-mono-tech rounded border border-[#67e8f9]/60 bg-[#67e8f9]/15 px-2 py-0.5 text-[10px] font-bold text-[#67e8f9] uppercase hover:bg-[#67e8f9]/25"
+                    >
+                      {locale === 'ru' ? '⚔️ Реванш на другом деле' : '⚔️ Rematch'}
+                    </button>
+                  ) : null}
+                </div>
+                <div className="grid grid-cols-7 gap-1 text-center">
+                  {duelPattern
+                    .split(',')
+                    .slice(0, 7)
+                    .map((tok, idx) => {
+                      const code = tok.replace('*', '');
+                      const od = tok.includes('*');
+                      const codeToTier: Record<string, keyof typeof TIER_STYLES> = {
+                        G: 'GHOST',
+                        S: 'SHADOW',
+                        C: 'COVERT',
+                        E: 'EXPOSED',
+                        B: 'BURNED',
+                      };
+                      const oppTier = codeToTier[code] ?? 'SLEEPER';
+                      const mySub = submissions[idx];
+                      const oppStyle =
+                        TIER_STYLES[oppTier as keyof typeof TIER_STYLES] ??
+                        TIER_STYLES.COVERT;
+                      const myStyle = mySub
+                        ? TIER_STYLES[mySub.tier]
+                        : TIER_STYLES.BURNED;
+                      return (
+                        <div
+                          key={idx}
+                          className="rounded-lg border border-[#433470]/60 bg-[#140e27] px-1 py-1.5"
+                        >
+                          <div className="font-mono-tech text-[9px] text-[#9e97ad]">
+                            R{idx + 1}
+                          </div>
+                          <div
+                            className={`font-mono-tech mt-0.5 text-[10px] font-extrabold ${myStyle.text}`}
+                          >
+                            {mySub ? TIER_STYLES[mySub.tier].shortCode : '—'}
+                            {mySub?.overdriveUsed ? '*' : ''}
+                          </div>
+                          <div className="text-[8px] text-[#9e97ad]">vs</div>
+                          <div
+                            className={`font-mono-tech text-[10px] font-bold ${oppStyle.text}`}
+                          >
+                            {code}
+                            {od ? '*' : ''}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -409,6 +491,18 @@ export function FinalDossierReport({
               >
                 <ActionReturnIcon size={16} />
                 <span>{copy.returnToDaily}</span>
+              </button>
+            ) : null}
+            {onStartEndless ? (
+              <button
+                type="button"
+                onClick={onStartEndless}
+                className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 rounded-md border border-[#fb4d58]/70 bg-[#fb4d58]/18 px-3 py-2 text-xs font-extrabold text-[#fda4af] uppercase transition-colors hover:bg-[#fb4d58]/30"
+              >
+                <span>🔥</span>
+                <span>
+                  {locale === 'ru' ? 'Выживание в Чистилище' : 'Endless Survival'}
+                </span>
               </button>
             ) : null}
             <button
