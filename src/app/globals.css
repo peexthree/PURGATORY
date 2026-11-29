@@ -223,6 +223,63 @@ dialog.dossier-dialog::backdrop {
   }
 }
 
+@keyframes seraphShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.cel-press {
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.12s ease;
+}
+
+.cel-press:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.cel-seraph-aura {
+  background-image: linear-gradient(
+    115deg,
+    rgba(252, 211, 77, 0.14) 0%,
+    rgba(103, 232, 249, 0.14) 35%,
+    rgba(252, 211, 77, 0.08) 70%,
+    rgba(167, 139, 250, 0.16) 100%
+  );
+  background-size: 220% 220%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cel-seraph-aura {
+    animation: seraphShimmer 5s ease infinite;
+  }
+
+  .cel-inferno-pulse {
+    animation: infernoPulse 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes infernoPulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 6px 0 rgba(16, 9, 32, 0.88),
+      0 0 22px rgba(251, 77, 88, 0.25);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 6px 0 rgba(16, 9, 32, 0.88),
+      0 0 36px rgba(251, 77, 88, 0.55);
+  }
+}
+
 @media (forced-colors: active) {
   dialog.dossier-dialog {
     border: 2px solid CanvasText;

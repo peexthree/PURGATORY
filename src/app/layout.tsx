@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import './globals.css';
+import { MotionProvider } from '@/components/MotionProvider';
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
@@ -56,7 +57,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-dvh antialiased selection:bg-[#22e59b]/30 selection:text-[#f2efe9]">
-        {children}
+        <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
   );

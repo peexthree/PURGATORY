@@ -86,10 +86,10 @@ export function DossierDialog({
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       <div className="flex max-h-[85dvh] flex-col">
-        <div className="flex items-center justify-between border-b border-[#283240] bg-[#171d26] px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b-2 border-[#433470]/80 bg-[#1b1433]/95 px-5 py-3.5">
           <h2
             id={titleId}
-            className="font-mono-tech text-sm font-bold tracking-[0.14em] text-[#f2efe9] uppercase"
+            className="font-mono-tech text-sm font-extrabold tracking-[0.14em] text-[#fcd34d] uppercase"
           >
             {title}
           </h2>
@@ -97,9 +97,9 @@ export function DossierDialog({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label={closeLabel}
-            className="pg-trigger inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#403952] bg-[#121118] text-[#9e97ad] transition-colors hover:border-[#f5c451] hover:text-[#f5f0e6]"
+            className="cel-press pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356]"
           >
-            <ActionCloseIcon size={40} />
+            <ActionCloseIcon size={28} />
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>

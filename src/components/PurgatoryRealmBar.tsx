@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { GhostDuelRecord, PlayerSession, RoundSubmission } from '@/db/types';
 import { computeSoulPosPct, getStreakMultiplier } from '@/lib/engine';
 import type { UiStrings } from '@/lib/i18n';
@@ -64,40 +65,49 @@ export function PurgatoryRealmBar({
       >
         <div className="font-mono-tech flex flex-wrap items-center gap-2.5 text-xs font-extrabold sm:gap-4 sm:text-sm">
           <span className="inline-flex items-center gap-1.5 text-[#fcd34d] tabular-nums">
-            <TierSeraphIcon size={48} />
+            <TierSeraphIcon size={30} className="shrink-0" />
             <span>{session.totalStealth.toLocaleString()}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[#fb4d58] tabular-nums">
-            <SinTridentIcon size={48} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={30} active={session.threatLevel >= 50} className="shrink-0" />
             <span>{session.threatLevel}%</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[#67e8f9] tabular-nums">
-            <StreakFlameIcon size={48} active={session.streakCount > 0} />
+            <StreakFlameIcon size={30} active={session.streakCount > 0} className="shrink-0" />
             <span>×{multiplier.toFixed(2).replace(/\.00$/, '.0')}</span>
           </span>
           <span className="text-[11px] font-bold text-[#c2b8de]">
             {submissions.length}/7
           </span>
           {ghostDuel ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#a78bfa]/50 bg-[#2d1e57] px-2 py-0.5 text-[10px] font-bold text-[#c4b5fd]">
-              <GhostSoulOrbIcon size={44} active />
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#a78bfa]/50 bg-[#2d1e57] px-2 py-0.5 text-[10px] font-bold text-[#c4b5fd]">
+              <GhostSoulOrbIcon size={26} active className="shrink-0" />
               <span>{ghostDuel.creatorName}</span>
               {ghostStep ? ` (${ghostStep.graceAfter.toLocaleString()})` : ''}
             </span>
           ) : null}
         </div>
 
-        <span
-          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#433470] bg-[#1b1433] text-[#fcd34d] transition-transform duration-200 ${
-            expanded ? 'rotate-180' : ''
-          }`}
+        <motion.span
+          animate={{ rotate: expanded ? 180 : 0 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#433470] bg-[#1b1433] text-[#fcd34d]"
         >
           <ChevronDown className="h-3.5 w-3.5" />
-        </span>
+        </motion.span>
       </button>
 
-      {expanded ? (
-        <div className="border-t border-[#433470]/60 p-2 sm:p-4">
+      <AnimatePresence initial={false}>
+        {expanded ? (
+          <motion.div
+            key="realm-drawer"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-[#433470]/60 p-2 sm:p-4">
       {/* Living Hell <-> Purgatory <-> Heaven Soul Spectrum */}
       <div
         data-tip={
@@ -107,35 +117,37 @@ export function PurgatoryRealmBar({
         }
         className="pg-tip cel-subcard mb-2 rounded-xl px-2.5 py-1.5 sm:mb-3 sm:px-3.5 sm:py-2.5"
       >
-        <div className="mb-2 flex items-center justify-between text-[9px] font-bold tracking-[0.12em] uppercase sm:text-[10px]">
+        <div className="mb-2.5 flex items-center justify-between text-[10px] font-bold tracking-[0.12em] uppercase sm:text-xs">
           <span className="font-mono-tech inline-flex items-center gap-1.5 text-[#fb4d58]">
-            <SinTridentIcon size={60} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={32} active={session.threatLevel >= 50} className="shrink-0" />
             <span>{copy.realmHell}</span>
           </span>
           <span className="font-mono-tech text-[#c2b8de]">{copy.realmMid}</span>
           <span className="font-mono-tech inline-flex items-center gap-1.5 text-[#fcd34d]">
             <span>{copy.realmHeaven}</span>
-            <TierSeraphIcon size={60} />
+            <TierSeraphIcon size={32} className="shrink-0" />
           </span>
         </div>
 
         {/* Gradient Track + Animated Cartoon Soul Orb */}
-        <div className="relative my-2 h-3.5 w-full rounded-full border-2 border-[#140c24] bg-gradient-to-r from-[#fb4d58] via-[#4c397d] to-[#fcd34d] sm:h-4">
+        <div className="relative my-3.5 h-4 w-full rounded-full border-2 border-[#140c24] bg-gradient-to-r from-[#fb4d58] via-[#4c397d] to-[#fcd34d] sm:my-4 sm:h-4.5">
           <div
             className="absolute top-0 bottom-0 left-1/2 w-0.5 -translate-x-1/2 bg-[#fdf8ef]/60"
             aria-hidden="true"
           />
           {ghostDuel ? (
-            <div
-              className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 transition-all duration-700"
-              style={{ left: `${ghostPosPct}%` }}
+            <motion.div
+              className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
+              initial={false}
+              animate={{ left: `${ghostPosPct}%` }}
+              transition={{ type: 'spring', stiffness: 150, damping: 22 }}
               title={`${ghostDuel.creatorName}: ${
                 ghostStep ? `${ghostStep.graceAfter} Grace · ${ghostStep.threatAfter}% Sin` : 'Start'
               }`}
             >
               <div className="flex flex-col items-center">
                 <GhostSoulOrbIcon
-                  size={88}
+                  size={40}
                   active
                   className="drop-shadow-[0_0_8px_rgba(167,139,250,0.9)]"
                 />
@@ -143,15 +155,17 @@ export function PurgatoryRealmBar({
                   {ghostDuel.creatorName.slice(0, 10)}
                 </span>
               </div>
-            </div>
+            </motion.div>
           ) : null}
-          <div
-            className="absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 transition-all duration-500"
-            style={{ left: `${soulPosPct}%` }}
+          <motion.div
+            className="absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2"
+            initial={false}
+            animate={{ left: `${soulPosPct}%` }}
+            transition={{ type: 'spring', stiffness: 190, damping: 20 }}
             title={`${Math.round(soulPosPct)}%`}
           >
-            <SoulOrbIcon size={96} className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
-          </div>
+            <SoulOrbIcon size={44} className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
+          </motion.div>
         </div>
       </div>
 
@@ -169,7 +183,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.stealthLabel}
             </span>
-            <TierSeraphIcon size={60} />
+            <TierSeraphIcon size={34} className="shrink-0" />
           </div>
           <div className="font-mono-tech mt-0.5 text-sm font-extrabold text-[#fcd34d] tabular-nums sm:text-2xl">
             {session.totalStealth.toLocaleString()}
@@ -188,7 +202,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.threatLabel}
             </span>
-            <SinTridentIcon size={60} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={34} active={session.threatLevel >= 50} className="shrink-0" />
           </div>
           <div className="font-mono-tech mt-0.5 flex items-baseline gap-1.5 text-sm font-extrabold text-[#fdf8ef] tabular-nums sm:text-2xl">
             <span>{session.threatLevel}%</span>
@@ -207,7 +221,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.chainLabel}
             </span>
-            <StreakFlameIcon size={52} active={session.streakCount > 0} />
+            <StreakFlameIcon size={34} active={session.streakCount > 0} className="shrink-0" />
           </div>
           <div className="font-mono-tech flex items-baseline gap-1 text-sm font-extrabold text-[#67e8f9] sm:mt-0.5 sm:text-2xl">
             <span>×{multiplier.toFixed(2).replace(/\.00$/, '.0')}</span>
@@ -229,45 +243,52 @@ export function PurgatoryRealmBar({
           if (sub) {
             const style = TIER_STYLES[sub.tier];
             return (
-              <div
+              <motion.div
                 key={slot}
                 role="listitem"
+                initial={{ scale: 0.82, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 22 }}
                 title={`#${slot}: ${copy.tierNames[sub.tier]}`}
-                className={`relative flex h-9 items-center justify-center gap-0.5 rounded-lg border-2 sm:h-12 sm:gap-1 ${style.border} ${style.bg} ${style.text}`}
+                className={`relative flex h-12 items-center justify-center gap-0.5 rounded-xl border-2 sm:h-14 sm:gap-1 ${style.border} ${style.bg} ${style.text}`}
               >
-                <TierIcon tier={sub.tier} size={64} />
+                <TierIcon tier={sub.tier} size={36} />
                 {sub.overdriveUsed ? (
-                  <TacticWingsX2Icon size={40} armed />
+                  <TacticWingsX2Icon size={22} armed />
                 ) : null}
                 {session.interceptUsedRound === slot ? (
                   <TacticProphetEyeIcon
-                    size={36}
+                    size={22}
                     active
                     className="absolute -top-1.5 -right-1"
                   />
                 ) : null}
-              </div>
+              </motion.div>
             );
           }
 
           return (
-            <div
+            <motion.div
               key={slot}
               role="listitem"
               aria-current={isCurrent ? 'step' : undefined}
-              className={`font-mono-tech flex h-9 items-center justify-center rounded-lg border-2 text-[11px] font-bold sm:h-12 sm:text-xs ${
+              animate={isCurrent ? { scale: [1, 1.04, 1] } : undefined}
+              transition={isCurrent ? { duration: 2.2, repeat: Infinity, ease: 'easeInOut' } : undefined}
+              className={`font-mono-tech flex h-12 items-center justify-center rounded-xl border-2 text-xs font-bold sm:h-14 sm:text-sm ${
                 isCurrent
                   ? 'border-[#140c24] bg-[#fcd34d] text-[#140c24] shadow-[0_2px_0_#140c24]'
                   : 'border-[#433470] bg-[#1b1433]/80 text-[#c2b8de]/65'
               }`}
             >
               0{slot}
-            </div>
+            </motion.div>
           );
         })}
       </div>
-        </div>
-      ) : null}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </section>
   );
 }

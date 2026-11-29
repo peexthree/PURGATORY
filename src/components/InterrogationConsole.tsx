@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { InterceptHint, Locale } from '@/db/types';
 import type { FuzzySuggestion } from '@/lib/matching';
 import type { UiStrings } from '@/lib/i18n';
@@ -129,7 +130,9 @@ export function InterrogationConsole({
       className={`cel-card animate-panel-enter rounded-2xl p-2.5 sm:p-6 ${
         overdriveArmed
           ? 'ring-2 ring-[#fcd34d] shadow-[0_6px_0_#140c24,0_0_28px_rgba(252,211,77,0.25)]'
-          : ''
+          : threatLevel >= 70
+            ? 'cel-inferno-pulse ring-1 ring-[#fb4d58]/60'
+            : ''
       }`}
     >
       {/* Trial Header */}
@@ -193,7 +196,7 @@ export function InterrogationConsole({
               aria-expanded={showHint}
               className="pg-tip pg-trigger font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] bg-[#241b44] px-2 py-1 text-[11px] font-bold text-[#c2b8de] shadow-[0_2px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:text-[#fdf8ef] sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
-              <ScrollGuideIcon size={48} />
+              <ScrollGuideIcon size={24} className="shrink-0" />
               <span className="hidden sm:inline">{copy.hintToggle}</span>
               <span className="sm:hidden">{locale === 'ru' ? 'Оракул' : 'Oracle'}</span>
             </button>
@@ -215,46 +218,65 @@ export function InterrogationConsole({
         {prompt}
       </h2>
 
-      {showHint && hint ? (
-        <p className="cel-subcard mt-2 rounded-xl px-3 py-2 text-xs leading-relaxed text-[#c2b8de] sm:text-sm">
-          {hint}
-        </p>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {showHint && hint ? (
+          <motion.p
+            key="oracle-hint"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="cel-subcard mt-2 overflow-hidden rounded-xl px-3 py-2 text-xs leading-relaxed text-[#c2b8de] sm:text-sm"
+          >
+            {hint}
+          </motion.p>
+        ) : null}
+      </AnimatePresence>
 
       {/* Divine Sight Revealed Banner (Top-3 Mortal Traps) */}
-      {activeIntercept && activeIntercept.roundIndex === roundIndex ? (
-        <div
-          role="status"
-          className="animate-panel-enter mt-2 rounded-xl border-2 border-[#fcd34d]/65 bg-[#2a1f4a]/95 p-2.5 shadow-[0_3px_0_#140c24] sm:mt-4 sm:p-3.5"
-        >
-          <div className="mb-1.5 flex items-center gap-2">
-            <TacticProphetEyeIcon size={56} active />
-            <span className="font-mono-tech text-[10px] font-bold tracking-[0.14em] text-[#fcd34d] uppercase">
-              {copy.interceptBannerTitle}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-            {activeIntercept.traps.map((trap, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between gap-2 rounded-lg border border-[#fcd34d]/40 bg-[#1b1433] px-2.5 py-1.5"
-              >
-                <div className="min-w-0">
-                  <span className="font-mono-tech mr-1.5 text-[10px] text-[#c2b8de]">
-                    #{idx + 1}
+      <AnimatePresence initial={false}>
+        {activeIntercept && activeIntercept.roundIndex === roundIndex ? (
+          <motion.div
+            key="intercept-banner"
+            role="status"
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+            className="mt-2 rounded-xl border-2 border-[#fcd34d]/65 bg-[#2a1f4a]/95 p-2.5 shadow-[0_3px_0_#140c24] sm:mt-4 sm:p-3.5"
+          >
+            <div className="mb-1.5 flex items-center gap-2">
+              <TacticProphetEyeIcon size={32} active className="shrink-0" />
+              <span className="font-mono-tech text-[10px] font-bold tracking-[0.14em] text-[#fcd34d] uppercase">
+                {copy.interceptBannerTitle}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+              {activeIntercept.traps.map((trap, idx) => (
+                <motion.div
+                  key={idx}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.05, duration: 0.2 }}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#fcd34d]/40 bg-[#1b1433] px-2.5 py-1.5"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono-tech mr-1.5 text-[10px] text-[#c2b8de]">
+                      #{idx + 1}
+                    </span>
+                    <span className="font-mono-tech text-xs font-bold tracking-[0.08em] text-[#fdf8ef] sm:text-sm">
+                      {trap.maskedLabel}
+                    </span>
+                  </div>
+                  <span className="font-mono-tech shrink-0 text-xs font-bold text-[#fb4d58]">
+                    {(trap.effectiveShare * 100).toFixed(1)}%
                   </span>
-                  <span className="font-mono-tech text-xs font-bold tracking-[0.08em] text-[#fdf8ef] sm:text-sm">
-                    {trap.maskedLabel}
-                  </span>
-                </div>
-                <span className="font-mono-tech shrink-0 text-xs font-bold text-[#fb4d58]">
-                  {(trap.effectiveShare * 100).toFixed(1)}%
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
       {/* Compact 2-Column Tactical Modifiers Row */}
       <div className="mt-2 grid grid-cols-2 gap-1.5 sm:mt-4 sm:gap-2.5">
@@ -277,11 +299,11 @@ export function InterrogationConsole({
                 : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
           }`}
         >
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <TacticProphetEyeIcon
-              size={68}
+              size={34}
               active={Boolean(activeIntercept)}
-              className="h-7 w-7 shrink-0 sm:h-9 sm:w-9"
+              className="h-8 w-8 shrink-0 sm:h-9 sm:w-9"
             />
             <div className="min-w-0">
               <div className="font-mono-tech truncate text-[10px] font-bold tracking-[0.04em] uppercase sm:text-xs sm:tracking-[0.06em]">
@@ -322,12 +344,12 @@ export function InterrogationConsole({
                 : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
           }`}
         >
-          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <TacticWingsX2Icon
-              size={68}
+              size={34}
               armed={overdriveArmed}
               active={overdriveArmed}
-              className="h-7 w-7 shrink-0 sm:h-9 sm:w-9"
+              className="h-8 w-8 shrink-0 sm:h-9 sm:w-9"
             />
             <div className="min-w-0">
               <div className="font-mono-tech truncate text-[10px] font-bold tracking-[0.04em] uppercase sm:text-xs sm:tracking-[0.06em]">
@@ -389,7 +411,7 @@ export function InterrogationConsole({
           className="animate-panel-enter mt-2.5 rounded-xl border-2 border-[#67e8f9]/70 bg-[#67e8f9]/12 p-3"
         >
           <div className="flex items-center gap-2 text-[#67e8f9]">
-            <TypoWhisperIcon size={60} className="shrink-0" />
+            <TypoWhisperIcon size={32} className="shrink-0" />
             <span className="font-mono-tech text-[11px] font-bold tracking-[0.08em] uppercase sm:text-xs">
               {copy.didYouMeanTitle}
             </span>
@@ -429,7 +451,7 @@ export function InterrogationConsole({
       <form onSubmit={handleSubmit} className="mt-2 sm:mt-5">
         {roundIndex === 1 ? (
           <p className="mb-2 flex items-center gap-2 rounded-lg border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2.5 py-1.5 text-[11px] text-[#fde68a] sm:text-xs">
-            <HintSparkIcon size={40} active className="shrink-0" />
+            <HintSparkIcon size={24} active className="shrink-0" />
             <span>
               {locale === 'ru'
                 ? 'Избегай банальностей: «Яблоко» даст гроши, а «Фейхоа» вознесёт в Рай.'
@@ -465,21 +487,24 @@ export function InterrogationConsole({
             aria-invalid={errorMessage ? 'true' : undefined}
             className="dossier-input font-mono-tech min-w-0 flex-1 rounded-xl border-2 border-[#7c66bd]/45 bg-[#160f30]/58 px-3 py-2 text-[#fdf8ef] backdrop-blur-sm placeholder:text-[#c2b8de]/55 focus:border-[#fcd34d] focus:outline-none sm:px-4 sm:py-3"
           />
-          <button
+          <motion.button
             type="submit"
             disabled={submitting || !inputValue.trim()}
             aria-label={submitting ? copy.submittingBtn : copy.submitBtn}
+            whileHover={{ y: -1 }}
+            whileTap={{ y: 2 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 28 }}
             className={`pg-trigger tap-target font-mono-tech inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-[#140c24] px-3.5 py-2 text-xs font-extrabold tracking-[0.08em] uppercase shadow-[0_3px_0_#140c24] transition-colors sm:px-5 sm:py-3 sm:text-sm ${
               overdriveArmed
                 ? 'bg-[#fcd34d] text-[#140c24] hover:bg-[#fde073] disabled:bg-[#fcd34d]/40'
                 : 'bg-[#fdf8ef] text-[#140c24] hover:bg-white disabled:bg-[#fdf8ef]/35'
             } disabled:cursor-not-allowed`}
           >
-            <SubmitSealIcon size={56} />
+            <SubmitSealIcon size={28} className="shrink-0" />
             <span className="hidden sm:inline">
               {submitting ? copy.submittingBtn : copy.submitBtn}
             </span>
-          </button>
+          </motion.button>
         </div>
 
         {errorMessage ? (

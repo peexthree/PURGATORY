@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 
 interface CollapsibleWindowProps {
   title: string;
@@ -58,21 +59,32 @@ export function CollapsibleWindow({
               {badge}
             </span>
           ) : null}
-          <span
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#433470] bg-[#1b1433] text-[#fcd34d] transition-transform duration-200 ${
-              isOpen ? 'rotate-180' : ''
-            }`}
+          <motion.span
+            animate={{ rotate: isOpen ? 180 : 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#433470] bg-[#1b1433] text-[#fcd34d]"
           >
             <ChevronDown className="h-4 w-4" />
-          </span>
+          </motion.span>
         </div>
       </button>
 
-      {isOpen ? (
-        <div className="border-t border-[#433470]/60 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
-          {children}
-        </div>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {isOpen ? (
+          <motion.div
+            key="content"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-[#433470]/60 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
+              {children}
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </section>
   );
 }

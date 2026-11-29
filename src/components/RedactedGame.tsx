@@ -1221,10 +1221,10 @@ export function RedactedGame() {
           <div
             className={`animate-stamp-in font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold tracking-[0.12em] uppercase shadow-[0_4px_0_#140c24] ${TIER_STYLES[angelVerdict.tier].border} ${TIER_STYLES[angelVerdict.tier].bg} ${TIER_STYLES[angelVerdict.tier].text}`}
           >
-            <TierIcon tier={angelVerdict.tier} size={52} />
+            <TierIcon tier={angelVerdict.tier} size={36} />
             <span>{copy.tierNames[angelVerdict.tier]}</span>
             {angelVerdict.overdriveUsed ? (
-              <TacticWingsX2Icon size={40} armed />
+              <TacticWingsX2Icon size={28} armed />
             ) : null}
           </div>
         ) : null}
@@ -1260,10 +1260,10 @@ export function RedactedGame() {
           <div
             className={`animate-stamp-in font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold tracking-[0.12em] uppercase shadow-[0_4px_0_#140c24] ${TIER_STYLES[devilVerdict.tier].border} ${TIER_STYLES[devilVerdict.tier].bg} ${TIER_STYLES[devilVerdict.tier].text}`}
           >
-            <TierIcon tier={devilVerdict.tier} size={52} />
+            <TierIcon tier={devilVerdict.tier} size={36} />
             <span>{copy.tierNames[devilVerdict.tier]}</span>
             {devilVerdict.overdriveUsed ? (
-              <TacticWingsX2Icon size={40} armed />
+              <TacticWingsX2Icon size={28} armed />
             ) : null}
           </div>
         ) : null}
@@ -1278,8 +1278,8 @@ export function RedactedGame() {
       {/* Top Purgatory Header */}
       <header className="cel-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3 py-2.5 backdrop-blur-md sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <div className="pg-trigger flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#fcd34d]/20 shadow-[0_3px_0_#140c24] sm:h-11 sm:w-11">
-            <BrandScalesIcon size={68} />
+          <div className="pg-trigger flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#fcd34d]/20 shadow-[0_3px_0_#140c24] sm:h-12 sm:w-12">
+            <BrandScalesIcon size={38} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
@@ -1314,7 +1314,7 @@ export function RedactedGame() {
         {/* Header Controls */}
         <nav
           aria-label={locale === 'ru' ? 'Навигация игры' : 'Game navigation'}
-          className="flex w-full shrink-0 items-center justify-between gap-1.5 sm:w-auto sm:justify-end sm:gap-1.5"
+          className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:flex-nowrap sm:justify-end sm:gap-2"
         >
           {profile && profile.currentStreak > 0 ? (
             <div
@@ -1323,9 +1323,9 @@ export function RedactedGame() {
                   ? 'Серия дней подряд без пропусков'
                   : 'Consecutive days cleared'
               }
-              className="pg-tip pg-tip-bottom font-mono-tech inline-flex h-9 items-center gap-1 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2 text-xs font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-10 sm:px-2.5 sm:text-sm"
+              className="pg-tip pg-tip-bottom font-mono-tech inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-xs font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-12 sm:px-3 sm:text-sm"
             >
-              <StreakFlameIcon size={44} active />
+              <StreakFlameIcon size={28} active />
               <span>{profile.currentStreak}</span>
             </div>
           ) : null}
@@ -1338,7 +1338,7 @@ export function RedactedGame() {
                 ? 'Язык (у RU и EN своя статистика толпы)'
                 : 'Language (EN & RU have separate crowd pools)'
             }
-            className="pg-tip pg-tip-bottom icon-btn-touch font-mono-tech inline-flex h-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2.5 text-xs font-bold tracking-[0.08em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356] sm:h-10 sm:px-3"
+            className="cel-press pg-tip pg-tip-bottom icon-btn-touch font-mono-tech inline-flex h-11 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3 text-xs font-bold tracking-[0.08em] text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356] sm:h-12 sm:px-3.5"
             aria-label="Switch language"
           >
             {locale === 'en' ? 'RU' : 'EN'}
@@ -1349,9 +1349,9 @@ export function RedactedGame() {
             onClick={toggleMute}
             data-tip={locale === 'ru' ? 'Звуковые эффекты' : 'Sound effects'}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
+            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
           >
-            {muted ? <SoundOffIcon size={52} /> : <SoundOnIcon size={52} active />}
+            {muted ? <SoundOffIcon size={30} /> : <SoundOnIcon size={30} active />}
           </button>
 
           <button
@@ -1363,9 +1363,9 @@ export function RedactedGame() {
                 : 'Archive of past trials'
             }
             aria-label={copy.archiveTitle}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
+            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
           >
-            <BookOfFatesIcon size={52} />
+            <BookOfFatesIcon size={30} />
           </button>
 
           <button
@@ -1380,9 +1380,9 @@ export function RedactedGame() {
                 : 'Leaderboard & global telemetry'
             }
             aria-label={copy.statsTitle}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
+            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
           >
-            <OracleStatsIcon size={52} />
+            <OracleStatsIcon size={30} />
           </button>
 
           <button
@@ -1397,11 +1397,11 @@ export function RedactedGame() {
                 : 'Private rooms with friends'
             }
             aria-label={locale === 'ru' ? 'Комнаты' : 'Rooms'}
-            className={`pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-16 sm:w-16 ${
+            className={`cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-12 sm:w-12 ${
               activeRoom ? 'border-[#67e8f9]' : ''
             }`}
           >
-            <RoomSoulsIcon size={48} />
+            <RoomSoulsIcon size={30} />
             {activeRoom ? (
               <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#140c24] bg-[#a7f3d0]" />
             ) : null}
@@ -1412,9 +1412,9 @@ export function RedactedGame() {
             onClick={() => setRulesOpen(true)}
             data-tip={locale === 'ru' ? 'Как играть (правила)' : 'How to Play (Rules)'}
             aria-label={copy.rulesTitle}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
+            className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-12 sm:w-12"
           >
-            <ScrollGuideIcon size={52} />
+            <ScrollGuideIcon size={30} />
           </button>
 
           {/* Circular Profile Avatar Button */}
@@ -1433,7 +1433,7 @@ export function RedactedGame() {
                   : 'Player Profile (name, bio, sign-in)'
             }
             aria-label={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
-            className={`pg-tip pg-tip-bottom icon-btn-touch relative inline-flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-all hover:scale-105 sm:h-40 sm:w-40 ${
+            className={`cel-press pg-tip pg-tip-bottom icon-btn-touch relative inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-transform hover:scale-105 sm:h-14 sm:w-14 ${
               authUser
                 ? 'ring-2 ring-[#fcd34d]/80'
                 : 'hover:border-[#fcd34d]'
