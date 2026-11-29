@@ -53,11 +53,11 @@ export async function GET(req: NextRequest) {
     errors: [],
   };
 
-  // 1. Pre-generate 1 future daily trial if fewer than 3 future days are buffered (or force=1)
+  // 1. Pre-generate 1 future daily trial per run (accumulates up to 365 days ahead)
   try {
     const meta = await repo.getScheduleBufferMeta(todayUtc);
     summary.futureSetsCount = meta.futureSetsCount;
-    if (force || meta.futureSetsCount < 3) {
+    if (force || meta.futureSetsCount < 365) {
       const generated = await generateNextDailySetWithGemini({
         caseNumber: meta.nextCaseNumber,
         dateUtc: meta.nextDateUtc,
