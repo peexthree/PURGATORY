@@ -244,3 +244,136 @@ export function buildInterceptHint(
 export function getUtcDateString(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
+
+/**
+ * Computes soul position (5..95%) along Inferno (0%) <-> Purgatory (50%) <-> 7th Heaven (100%).
+ */
+export function computeSoulPosPct(totalGrace: number, threatLevel: number): number {
+  const gracePush = Math.min(50, (totalGrace / 10000) * 50);
+  const sinPull = Math.min(50, (threatLevel / 100) * 50);
+  return Math.max(5, Math.min(95, Math.round((50 + gracePush - sinPull) * 10) / 10));
+}
+
+export function getHeavenLevel(totalGrace: number, threatLevel: number): number {
+  const pos = computeSoulPosPct(totalGrace, threatLevel);
+  if (pos >= 86) return 7;
+  if (pos >= 75) return 6;
+  if (pos >= 64) return 5;
+  if (pos >= 54) return 4;
+  if (pos >= 43) return 3;
+  if (pos >= 30) return 2;
+  return 1;
+}
+
+export function getRoundTrajectoryEmoji(sub: {
+  tier: string;
+  overdriveUsed?: boolean;
+  effectivePopularity?: number | null;
+}): string {
+  if (sub.overdriveUsed && (sub.tier === 'BURNED' || sub.tier === 'EXPOSED')) {
+    return '⚡';
+  }
+  if (
+    sub.tier === 'GHOST' &&
+    sub.effectivePopularity !== null &&
+    sub.effectivePopularity !== undefined &&
+    sub.effectivePopularity < 0.01
+  ) {
+    return '👑';
+  }
+  switch (sub.tier) {
+    case 'GHOST':
+      return '✨';
+    case 'SHADOW':
+      return '🕊️';
+    case 'COVERT':
+      return '☁️';
+    case 'EXPOSED':
+      return '🔥';
+    case 'BURNED':
+    default:
+      return '😈';
+  }
+}
+
+export function buildVerdictSummary(params: {
+  submissions: Array<{
+    roundIndex: number;
+    tier: string;
+    overdriveUsed: boolean;
+    effectivePopularity: number | null;
+    canonicalLabel: string | null;
+  }>;
+  totalGrace: number;
+  threatLevel: number;
+  locale: Locale;
+}): {
+  emojiTrail: string;
+  rarestPctStr: string | null;
+  rarestRound: number | null;
+  dramaLine: string;
+  heavenLevel: number;
+} {
+  const ordered = [...params.submissions].sort((a, b) => a.roundIndex - b.roundIndex);
+  const emojiTrail = ordered.map((s) => getRoundTrajectoryEmoji(s)).join(' ');
+  const heavenLevel = getHeavenLevel(params.totalGrace, params.threatLevel);
+
+  const validWithPop = ordered.filter(
+    (s) => s.canonicalLabel !== null && s.effectivePopularity !== null,
+  );
+  let rarestSub = validWithPop[0] ?? null;
+  for (const s of validWithPop) {
+    if (
+      s.effectivePopularity !== null &&
+      rarestSub?.effectivePopularity !== null &&
+      s.effectivePopularity < rarestSub.effectivePopularity
+    ) {
+      rarestSub = s;
+    }
+  }
+
+  const rarestPct =
+    rarestSub && rarestSub.effectivePopularity !== null
+      ? Math.max(0.1, Math.round(rarestSub.effectivePopularity * 1000) / 10)
+      : null;
+  const rarestPctStr = rarestPct !== null ? `${rarestPct.toFixed(1)}%` : null;
+
+  const isRu = params.locale === 'ru';
+  const burnedLeap = ordered.find(
+    (s) => s.overdriveUsed && (s.tier === 'BURNED' || s.tier === 'EXPOSED'),
+  );
+  const clutchLeap = ordered.find(
+    (s) => s.overdriveUsed && (s.tier === 'GHOST' || s.tier === 'SHADOW'),
+  );
+
+  let dramaLine: string;
+  if (burnedLeap) {
+    dramaLine = isRu
+      ? `Сгорел на Прыжке Веры на ${burnedLeap.roundIndex}-м вопросе`
+      : `Burned on Leap of Faith at Trial #${burnedLeap.roundIndex}`;
+  } else if (clutchLeap) {
+    dramaLine = isRu
+      ? `Идеальный Прыжок Веры x2 на ${clutchLeap.roundIndex}-м вопросе`
+      : `Clutch Leap of Faith x2 at Trial #${clutchLeap.roundIndex}`;
+  } else if (rarestPct !== null && rarestPct <= 1.0 && rarestSub) {
+    dramaLine = isRu
+      ? `Чудо в ${rarestSub.roundIndex}-м испытании (${rarestPctStr})`
+      : `Miracle at Trial #${rarestSub.roundIndex} (${rarestPctStr})`;
+  } else if (params.threatLevel >= 80) {
+    dramaLine = isRu
+      ? `Поглощён толпой (${params.threatLevel}% Греха)`
+      : `Swallowed by the crowd (${params.threatLevel}% Sin)`;
+  } else {
+    dramaLine = isRu
+      ? `Дошёл до ${heavenLevel}-го Неба (${params.threatLevel}% Греха)`
+      : `Reached ${heavenLevel}th Heaven (${params.threatLevel}% Sin)`;
+  }
+
+  return {
+    emojiTrail,
+    rarestPctStr,
+    rarestRound: rarestSub?.roundIndex ?? null,
+    dramaLine,
+    heavenLevel,
+  };
+}

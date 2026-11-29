@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { PlayerSession, RoundSubmission } from '@/db/types';
-import { getStreakMultiplier } from '@/lib/engine';
+import type { GhostDuelRecord, PlayerSession, RoundSubmission } from '@/db/types';
+import { computeSoulPosPct, getStreakMultiplier } from '@/lib/engine';
 import type { UiStrings } from '@/lib/i18n';
 import {
+  GhostSoulOrbIcon,
   SinTridentIcon,
   SoulOrbIcon,
   StreakFlameIcon,
@@ -19,6 +20,7 @@ interface PurgatoryRealmBarProps {
   session: PlayerSession;
   submissions: RoundSubmission[];
   currentRoundIndex: number;
+  ghostDuel?: GhostDuelRecord | null;
   copy: UiStrings;
 }
 
@@ -28,9 +30,10 @@ export function PurgatoryRealmBar({
   session,
   submissions,
   currentRoundIndex,
+  ghostDuel = null,
   copy,
 }: PurgatoryRealmBarProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(ghostDuel));
   const subByRound = new Map<number, RoundSubmission>();
   for (const s of submissions) {
     subByRound.set(s.roundIndex, s);
@@ -39,9 +42,14 @@ export function PurgatoryRealmBar({
   const multiplier = getStreakMultiplier(session.streakCount);
 
   // Compute Soul Position along Hell (0%) <-> Purgatory (50%) <-> 7th Heaven (100%)
-  const gracePush = Math.min(50, (session.totalStealth / 10000) * 50);
-  const sinPull = Math.min(50, (session.threatLevel / 100) * 50);
-  const soulPosPct = Math.max(5, Math.min(95, 50 + gracePush - sinPull));
+  const soulPosPct = computeSoulPosPct(session.totalStealth, session.threatLevel);
+
+  const ghostStep =
+    ghostDuel && submissions.length > 0
+      ? ghostDuel.rounds.find((r) => r.roundIndex === submissions.length) ??
+        ghostDuel.rounds[Math.min(submissions.length - 1, ghostDuel.rounds.length - 1)]
+      : null;
+  const ghostPosPct = ghostStep ? ghostStep.soulPosPct : 50;
 
   return (
     <section
@@ -55,21 +63,28 @@ export function PurgatoryRealmBar({
         className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-[#241b44]/60 sm:px-4 sm:py-2.5"
       >
         <div className="font-mono-tech flex flex-wrap items-center gap-2.5 text-xs font-extrabold sm:gap-4 sm:text-sm">
-          <span className="inline-flex items-center gap-1 text-[#fcd34d] tabular-nums">
-            <TierSeraphIcon size={18} />
+          <span className="inline-flex items-center gap-1.5 text-[#fcd34d] tabular-nums">
+            <TierSeraphIcon size={24} />
             <span>{session.totalStealth.toLocaleString()}</span>
           </span>
-          <span className="inline-flex items-center gap-1 text-[#fb4d58] tabular-nums">
-            <SinTridentIcon size={18} active={session.threatLevel >= 50} />
+          <span className="inline-flex items-center gap-1.5 text-[#fb4d58] tabular-nums">
+            <SinTridentIcon size={24} active={session.threatLevel >= 50} />
             <span>{session.threatLevel}%</span>
           </span>
-          <span className="inline-flex items-center gap-1 text-[#67e8f9] tabular-nums">
-            <StreakFlameIcon size={18} active={session.streakCount > 0} />
+          <span className="inline-flex items-center gap-1.5 text-[#67e8f9] tabular-nums">
+            <StreakFlameIcon size={24} active={session.streakCount > 0} />
             <span>×{multiplier.toFixed(2).replace(/\.00$/, '.0')}</span>
           </span>
           <span className="text-[11px] font-bold text-[#c2b8de]">
             {submissions.length}/7
           </span>
+          {ghostDuel ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#a78bfa]/50 bg-[#2d1e57] px-2 py-0.5 text-[10px] font-bold text-[#c4b5fd]">
+              <GhostSoulOrbIcon size={22} active />
+              <span>{ghostDuel.creatorName}</span>
+              {ghostStep ? ` (${ghostStep.graceAfter.toLocaleString()})` : ''}
+            </span>
+          ) : null}
         </div>
 
         <span
@@ -94,28 +109,48 @@ export function PurgatoryRealmBar({
       >
         <div className="mb-2 flex items-center justify-between text-[9px] font-bold tracking-[0.12em] uppercase sm:text-[10px]">
           <span className="font-mono-tech inline-flex items-center gap-1.5 text-[#fb4d58]">
-            <SinTridentIcon size={24} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={30} active={session.threatLevel >= 50} />
             <span>{copy.realmHell}</span>
           </span>
           <span className="font-mono-tech text-[#c2b8de]">{copy.realmMid}</span>
           <span className="font-mono-tech inline-flex items-center gap-1.5 text-[#fcd34d]">
             <span>{copy.realmHeaven}</span>
-            <TierSeraphIcon size={24} />
+            <TierSeraphIcon size={30} />
           </span>
         </div>
 
         {/* Gradient Track + Animated Cartoon Soul Orb */}
-        <div className="relative my-1.5 h-3 w-full rounded-full border-2 border-[#140c24] bg-gradient-to-r from-[#fb4d58] via-[#4c397d] to-[#fcd34d] sm:h-3.5">
+        <div className="relative my-2 h-3.5 w-full rounded-full border-2 border-[#140c24] bg-gradient-to-r from-[#fb4d58] via-[#4c397d] to-[#fcd34d] sm:h-4">
           <div
             className="absolute top-0 bottom-0 left-1/2 w-0.5 -translate-x-1/2 bg-[#fdf8ef]/60"
             aria-hidden="true"
           />
+          {ghostDuel ? (
+            <div
+              className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 transition-all duration-700"
+              style={{ left: `${ghostPosPct}%` }}
+              title={`${ghostDuel.creatorName}: ${
+                ghostStep ? `${ghostStep.graceAfter} Grace · ${ghostStep.threatAfter}% Sin` : 'Start'
+              }`}
+            >
+              <div className="flex flex-col items-center">
+                <GhostSoulOrbIcon
+                  size={44}
+                  active
+                  className="drop-shadow-[0_0_8px_rgba(167,139,250,0.9)]"
+                />
+                <span className="font-mono-tech -mt-1 rounded bg-[#140c24]/90 px-1 text-[8px] font-bold text-[#c4b5fd]">
+                  {ghostDuel.creatorName.slice(0, 10)}
+                </span>
+              </div>
+            </div>
+          ) : null}
           <div
-            className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 transition-all duration-500"
+            className="absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 transition-all duration-500"
             style={{ left: `${soulPosPct}%` }}
             title={`${Math.round(soulPosPct)}%`}
           >
-            <SoulOrbIcon size={40} className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
+            <SoulOrbIcon size={48} className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
           </div>
         </div>
       </div>
@@ -134,7 +169,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.stealthLabel}
             </span>
-            <TierSeraphIcon size={22} />
+            <TierSeraphIcon size={30} />
           </div>
           <div className="font-mono-tech mt-0.5 text-sm font-extrabold text-[#fcd34d] tabular-nums sm:text-2xl">
             {session.totalStealth.toLocaleString()}
@@ -153,7 +188,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.threatLabel}
             </span>
-            <SinTridentIcon size={22} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={30} active={session.threatLevel >= 50} />
           </div>
           <div className="font-mono-tech mt-0.5 flex items-baseline gap-1.5 text-sm font-extrabold text-[#fdf8ef] tabular-nums sm:text-2xl">
             <span>{session.threatLevel}%</span>

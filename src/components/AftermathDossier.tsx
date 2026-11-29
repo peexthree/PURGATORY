@@ -7,8 +7,12 @@ import { getMascotQuip, type MascotQuip } from '@/lib/quips';
 import { soundFx } from '@/lib/sound';
 import {
   ActionNextIcon,
+  AppealScrollSealIcon,
+  ChatTrapCageIcon,
   CrowdSinnersIcon,
   EndlessFlameIcon,
+  HighCourtGavelIcon,
+  HighJudgeMascotSvg,
   RarePearlIcon,
   TacticWingsX2Icon,
 } from './icons';
@@ -23,6 +27,10 @@ interface AftermathDossierProps {
   bargainAvailable?: boolean;
   bargainLoading?: boolean;
   onAcceptReplayBargain?: () => Promise<void>;
+  appealAvailable?: boolean;
+  appealLoading?: boolean;
+  appealVerdict?: { granted: boolean; judgeComment: string } | null;
+  onAppeal?: () => Promise<void>;
   onWeighingDone?: (aftermath: RoundAftermath, quip: MascotQuip | null) => void;
   onContinue: () => void;
   copy: UiStrings;
@@ -37,6 +45,10 @@ export function AftermathDossier({
   bargainAvailable = false,
   bargainLoading = false,
   onAcceptReplayBargain,
+  appealAvailable = false,
+  appealLoading = false,
+  appealVerdict = null,
+  onAppeal,
   onWeighingDone,
   onContinue,
   copy,
@@ -244,8 +256,8 @@ export function AftermathDossier({
               </span>
             ) : null}
             {weighingDone && aftermath.redemptionBonus ? (
-              <span className="inline-flex items-center gap-1 rounded bg-[#a7f3d0]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#a7f3d0]">
-                <EndlessFlameIcon size={14} />
+              <span className="inline-flex items-center gap-1.5 rounded bg-[#a7f3d0]/20 px-2 py-0.5 text-[10px] font-bold text-[#a7f3d0]">
+                <EndlessFlameIcon size={20} />
                 <span>{locale === 'ru' ? 'Искупление -12%' : 'Redemption -12%'}</span>
               </span>
             ) : null}
@@ -263,7 +275,8 @@ export function AftermathDossier({
         <div className="cel-subcard rounded-xl p-3.5">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <div className="font-mono-tech flex items-center gap-2 text-[11px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
-              <CrowdSinnersIcon size={28} />
+              <CrowdSinnersIcon size={34} />
+              <ChatTrapCageIcon size={28} active={topTraps.some((t) => t.answerId === submission.canonicalAnswerId)} />
               <span>{copy.crowdTrapsTitle}</span>
             </div>
             <span className="font-mono-tech text-[10px] text-[#c2b8de]/80">
@@ -350,6 +363,99 @@ export function AftermathDossier({
         </div>
       </div>
 
+      {/* High Court Appeal Verdict Banner */}
+      {appealVerdict ? (
+        <div
+          className={`animate-panel-enter mt-4 rounded-xl border-2 p-3.5 shadow-[0_3px_0_#140c24] ${
+            appealVerdict.granted
+              ? 'border-[#fcd34d] bg-[#2a210d]/90 text-[#fef3c7]'
+              : 'border-[#e13b45] bg-[#330d14]/90 text-[#fecdd3]'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <HighJudgeMascotSvg
+              active={appealVerdict.granted}
+              className="h-16 w-16 shrink-0"
+            />
+            <AppealScrollSealIcon
+              size={44}
+              active={appealVerdict.granted}
+              className="shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="font-mono-tech text-[11px] font-extrabold tracking-[0.12em] uppercase">
+                {appealVerdict.granted
+                  ? locale === 'ru'
+                    ? 'ВЕРДИКТ ВЫСШЕГО СУДА // ОПРАВДАН (+1 350 БЛАГОДАТИ)'
+                    : 'HIGH COURT VERDICT // GRANTED (+1,350 GRACE)'
+                  : locale === 'ru'
+                    ? 'ВЕРДИКТ ВЫСШЕГО СУДА // ОТКЛОНЕНО (ДВОЙНОЙ ГРЕХ)'
+                    : 'HIGH COURT VERDICT // DENIED (DOUBLE SIN)'}
+              </div>
+              <p className="mt-1.5 text-sm font-semibold italic">
+                «{appealVerdict.judgeComment}»
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Appeal to Higher Court (1x per trial on unrecognized BURNED answer) */}
+      {weighingDone &&
+      !appealVerdict &&
+      appealAvailable &&
+      onAppeal &&
+      submission.tier === 'BURNED' &&
+      submission.canonicalAnswerId === null &&
+      submission.rawInput !== '[BLITZ_TIMEOUT]' ? (
+        <div className="animate-panel-enter mt-4 rounded-xl border-2 border-[#67e8f9]/70 bg-[#102636]/90 p-3.5 shadow-[0_3px_0_#140c24]">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <HighJudgeMascotSvg
+                active={appealLoading}
+                className="h-20 w-20 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="font-mono-tech text-xs font-extrabold tracking-[0.08em] text-[#67e8f9] uppercase">
+                  {locale === 'ru'
+                    ? 'АПЕЛЛЯЦИЯ К ВЫСШЕМУ СУДУ (1× ЗА СУД)'
+                    : 'APPEAL TO HIGHER COURT (1× PER TRIAL)'}
+                </div>
+                <p className="mt-0.5 text-xs text-[#fdf8ef]/90">
+                  {locale === 'ru'
+                    ? 'Считаешь, что твой редкий ответ «' +
+                      submission.rawInput +
+                      '» верный? ИИ-Судья вынесет приговор: +1 350 Благодати или +15% Греха.'
+                    : 'Think your rare pick "' +
+                      submission.rawInput +
+                      '" is valid? The AI Judge rules in 2s: +1,350 Grace or +15% Sin.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={appealLoading}
+              onClick={(e) => {
+                e.stopPropagation();
+                void onAppeal();
+              }}
+              className="pg-trigger tap-target font-mono-tech inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-xs font-extrabold tracking-[0.06em] text-[#09090d] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff] disabled:opacity-50"
+            >
+              <HighCourtGavelIcon size={24} active={appealLoading} />
+              <span>
+                {appealLoading
+                  ? locale === 'ru'
+                    ? 'СУД ИДЁТ...'
+                    : 'JUDGING...'
+                  : locale === 'ru'
+                    ? 'ОСПАРИВАТЬ ПРИГОВОР'
+                    : 'APPEAL VERDICT'}
+              </span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Devil's Bargain (1x per trial on BURNED or EXPOSED) */}
       {weighingDone &&
       bargainAvailable &&
@@ -418,7 +524,7 @@ export function AftermathDossier({
               ? copy.viewFinalDossier
               : copy.nextCheckpoint}
         </span>
-        <ActionNextIcon size={20} />
+        <ActionNextIcon size={28} />
       </button>
     </section>
   );

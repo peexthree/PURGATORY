@@ -2,15 +2,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { BASE_RELEASE_DATE_UTC, SEED_DAILY_CASES, addUtcDays } from './seed-data';
+import {
+  BAYESIAN_ALPHA,
+  computeEffectivePopularity,
+  computeSoulPosPct,
+  getAgentRank,
+} from '../lib/engine';
 import type {
   CanonicalAnswer,
   ClearanceTier,
   DailySet,
+  EarnedTitleRecord,
   GameRepository,
+  GhostDuelRecord,
+  GhostRoundSnapshot,
   Locale,
   PlayerSession,
   Question,
+  RoomState,
   RoundSubmission,
+  StreamerRoundPhase,
 } from './types';
 
 function resolveDbPath(): string {
@@ -122,6 +133,7 @@ export class SqliteGameRepository implements GameRepository {
         overdrive_used_round INTEGER NULL,
         intercept_used_round INTEGER NULL,
         bargain_used_round INTEGER NULL,
+        appeal_used_round INTEGER NULL,
         completed_at TEXT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         UNIQUE (anon_id, set_id, locale)
@@ -195,6 +207,11 @@ export class SqliteGameRepository implements GameRepository {
         locale TEXT NOT NULL CHECK (locale IN ('en', 'ru')),
         host_anon_id TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'started')),
+        mode TEXT NOT NULL DEFAULT 'standard',
+        current_round INTEGER NOT NULL DEFAULT 0,
+        round_phase TEXT NOT NULL DEFAULT 'waiting',
+        round_deadline_at TEXT NULL,
+        streamer_verdict_json TEXT NULL,
         started_at TEXT NULL,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
@@ -208,6 +225,45 @@ export class SqliteGameRepository implements GameRepository {
         joined_at TEXT NOT NULL DEFAULT (datetime('now')),
         PRIMARY KEY (room_code, anon_id)
       );
+
+      CREATE TABLE IF NOT EXISTS ghost_duels (
+        id TEXT PRIMARY KEY,
+        set_id INTEGER NOT NULL REFERENCES daily_sets(id) ON DELETE CASCADE,
+        case_number INTEGER NOT NULL,
+        locale TEXT NOT NULL CHECK (locale IN ('en', 'ru')),
+        creator_name TEXT NOT NULL,
+        total_grace INTEGER NOT NULL,
+        threat_level INTEGER NOT NULL,
+        agent_rank TEXT NOT NULL,
+        rounds_json TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS streamer_chat_answers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        room_code TEXT NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
+        round_index INTEGER NOT NULL,
+        anon_id TEXT NOT NULL,
+        display_name TEXT NOT NULL DEFAULT '',
+        raw_input TEXT NOT NULL,
+        canonical_answer_id INTEGER NULL,
+        canonical_label TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (room_code, round_index, anon_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS earned_titles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        anon_id TEXT NOT NULL,
+        title_id TEXT NOT NULL CHECK (title_id IN ('prophet', 'secret_keeper')),
+        case_number INTEGER NOT NULL,
+        round_index INTEGER NOT NULL,
+        word_label TEXT NOT NULL,
+        initial_popularity REAL NOT NULL,
+        settled_popularity REAL NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (anon_id, title_id, case_number, round_index)
+      );
     `);
 
     // Safe migration for existing SQLite DBs missing `bio`
@@ -220,6 +276,25 @@ export class SqliteGameRepository implements GameRepository {
       .all() as { name: string }[];
     if (!sessionCols.some((c) => c.name === 'bargain_used_round')) {
       db.exec(`ALTER TABLE player_sessions ADD COLUMN bargain_used_round INTEGER NULL`);
+    }
+    if (!sessionCols.some((c) => c.name === 'appeal_used_round')) {
+      db.exec(`ALTER TABLE player_sessions ADD COLUMN appeal_used_round INTEGER NULL`);
+    }
+    const roomCols = db.prepare(`PRAGMA table_info(rooms)`).all() as { name: string }[];
+    if (!roomCols.some((c) => c.name === 'mode')) {
+      db.exec(`ALTER TABLE rooms ADD COLUMN mode TEXT NOT NULL DEFAULT 'standard'`);
+    }
+    if (!roomCols.some((c) => c.name === 'current_round')) {
+      db.exec(`ALTER TABLE rooms ADD COLUMN current_round INTEGER NOT NULL DEFAULT 0`);
+    }
+    if (!roomCols.some((c) => c.name === 'round_phase')) {
+      db.exec(`ALTER TABLE rooms ADD COLUMN round_phase TEXT NOT NULL DEFAULT 'waiting'`);
+    }
+    if (!roomCols.some((c) => c.name === 'round_deadline_at')) {
+      db.exec(`ALTER TABLE rooms ADD COLUMN round_deadline_at TEXT NULL`);
+    }
+    if (!roomCols.some((c) => c.name === 'streamer_verdict_json')) {
+      db.exec(`ALTER TABLE rooms ADD COLUMN streamer_verdict_json TEXT NULL`);
     }
   }
 
@@ -369,6 +444,10 @@ export class SqliteGameRepository implements GameRepository {
         row.bargain_used_round === null || row.bargain_used_round === undefined
           ? null
           : Number(row.bargain_used_round),
+      appealUsedRound:
+        row.appeal_used_round === null || row.appeal_used_round === undefined
+          ? null
+          : Number(row.appeal_used_round),
       completedAt: row.completed_at ? String(row.completed_at) : null,
       createdAt: String(row.created_at),
     };
@@ -1309,7 +1388,7 @@ export class SqliteGameRepository implements GameRepository {
     const cleanCode = code.trim().toUpperCase().slice(0, 12);
     const room = db
       .prepare(
-        `SELECT code, set_id, case_number, locale, host_anon_id, status, started_at, created_at
+        `SELECT code, set_id, case_number, locale, host_anon_id, status, mode, current_round, round_phase, round_deadline_at, streamer_verdict_json, started_at, created_at
          FROM rooms WHERE code = ?`,
       )
       .get(cleanCode) as
@@ -1320,6 +1399,11 @@ export class SqliteGameRepository implements GameRepository {
           locale: Locale;
           host_anon_id: string;
           status: 'waiting' | 'started';
+          mode: 'standard' | 'streamer';
+          current_round: number;
+          round_phase: StreamerRoundPhase;
+          round_deadline_at: string | null;
+          streamer_verdict_json: string | null;
           started_at: string | null;
           created_at: string;
         }
@@ -1369,6 +1453,41 @@ export class SqliteGameRepository implements GameRepository {
     const fallbackName = (anonId: string) =>
       `${room.locale === 'ru' ? 'Душа' : 'Soul'} #${anonId.slice(-4).toUpperCase()}`;
 
+    let streamerChatTraps: RoomState['streamerChatTraps'];
+    let streamerTotalChatVotes: number | undefined;
+    if (room.mode === 'streamer' && room.current_round > 0) {
+      const chatVotes = db
+        .prepare(
+          `SELECT canonical_answer_id, canonical_label, COUNT(*) as cnt
+           FROM streamer_chat_answers
+           WHERE room_code = ? AND round_index = ?
+           GROUP BY canonical_answer_id, canonical_label
+           ORDER BY cnt DESC`,
+        )
+        .all(room.code, room.current_round) as Array<{
+        canonical_answer_id: number | null;
+        canonical_label: string;
+        cnt: number;
+      }>;
+      const totalVotes = chatVotes.reduce((sum, v) => sum + Number(v.cnt), 0);
+      streamerTotalChatVotes = totalVotes;
+      streamerChatTraps = chatVotes.slice(0, 3).map((v) => ({
+        canonicalAnswerId: v.canonical_answer_id,
+        label: v.canonical_label,
+        count: Number(v.cnt),
+        share: totalVotes > 0 ? Number(v.cnt) / totalVotes : 0,
+      }));
+    }
+
+    let streamerVerdict: RoomState['streamerVerdict'] = null;
+    if (room.streamer_verdict_json) {
+      try {
+        streamerVerdict = JSON.parse(room.streamer_verdict_json);
+      } catch {
+        streamerVerdict = null;
+      }
+    }
+
     return {
       code: room.code,
       setId: Number(room.set_id),
@@ -1376,6 +1495,13 @@ export class SqliteGameRepository implements GameRepository {
       locale: room.locale,
       hostAnonId: room.host_anon_id,
       status: room.status,
+      mode: room.mode ?? 'standard',
+      currentRound: Number(room.current_round ?? 0),
+      roundPhase: room.round_phase ?? 'waiting',
+      roundDeadlineAt: room.round_deadline_at ?? null,
+      streamerChatTraps,
+      streamerTotalChatVotes,
+      streamerVerdict,
       startedAt: room.started_at,
       createdAt: room.created_at,
       members: rows.map((r) => ({
@@ -1623,5 +1749,512 @@ export class SqliteGameRepository implements GameRepository {
        VALUES (?, ?, datetime('now'))
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
     ).run(key, value);
+  }
+
+  async createGhostDuel(params: {
+    sessionId: number;
+    creatorName: string;
+  }): Promise<GhostDuelRecord | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const sessionRow = db
+      .prepare(`SELECT * FROM player_sessions WHERE id = ?`)
+      .get(params.sessionId) as Record<string, unknown> | undefined;
+    if (!sessionRow) return null;
+
+    const session = this.mapSession(sessionRow);
+    const setRow = db
+      .prepare(`SELECT case_number FROM daily_sets WHERE id = ?`)
+      .get(session.setId) as { case_number: number } | undefined;
+    if (!setRow) return null;
+
+    const subs = await this.getSessionSubmissions(session.id);
+    let runningGrace = 0;
+    let runningThreat = 0;
+    const rounds: GhostRoundSnapshot[] = subs.map((s) => {
+      runningGrace += s.finalStealth;
+      runningThreat = Math.max(0, Math.min(100, runningThreat + s.threatDelta));
+      return {
+        roundIndex: s.roundIndex,
+        soulPosPct: computeSoulPosPct(runningGrace, runningThreat),
+        tier: s.tier,
+        graceAfter: runningGrace,
+        threatAfter: runningThreat,
+        overdriveUsed: s.overdriveUsed,
+        wordLabel: s.canonicalLabel ?? s.rawInput,
+      };
+    });
+
+    const id = `G${Math.random().toString(36).slice(2, 9).toUpperCase()}`;
+    const creatorName = params.creatorName.trim().slice(0, 32) || 'Wanderer';
+    const agentRank = getAgentRank(session.totalStealth, session.threatLevel);
+
+    db.prepare(
+      `INSERT INTO ghost_duels (id, set_id, case_number, locale, creator_name, total_grace, threat_level, agent_rank, rounds_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      session.setId,
+      setRow.case_number,
+      session.locale,
+      creatorName,
+      session.totalStealth,
+      session.threatLevel,
+      agentRank,
+      JSON.stringify(rounds),
+    );
+
+    return {
+      id,
+      setId: session.setId,
+      caseNumber: setRow.case_number,
+      locale: session.locale,
+      creatorName,
+      totalGrace: session.totalStealth,
+      threatLevel: session.threatLevel,
+      agentRank,
+      rounds,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async getGhostDuel(id: string): Promise<GhostDuelRecord | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const cleanId = id.trim().toUpperCase().slice(0, 16);
+    const row = db
+      .prepare(`SELECT * FROM ghost_duels WHERE id = ?`)
+      .get(cleanId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    let rounds: GhostRoundSnapshot[] = [];
+    try {
+      rounds = JSON.parse(String(row.rounds_json ?? '[]'));
+    } catch {
+      rounds = [];
+    }
+    return {
+      id: String(row.id),
+      setId: Number(row.set_id),
+      caseNumber: Number(row.case_number),
+      locale: row.locale === 'ru' ? 'ru' : 'en',
+      creatorName: String(row.creator_name),
+      totalGrace: Number(row.total_grace),
+      threatLevel: Number(row.threat_level),
+      agentRank: String(row.agent_rank) as GhostDuelRecord['agentRank'],
+      rounds,
+      createdAt: String(row.created_at),
+    };
+  }
+
+  async createStreamerRoom(params: {
+    setId: number;
+    caseNumber: number;
+    locale: Locale;
+    hostAnonId: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  }): Promise<RoomState> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let attempt = 0; attempt < 10; attempt++) {
+      let candidate = 'LIVE-';
+      for (let i = 0; i < 4; i++) {
+        candidate += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      const exists = db.prepare(`SELECT 1 FROM rooms WHERE code = ?`).get(candidate);
+      if (!exists) {
+        code = candidate;
+        break;
+      }
+    }
+    if (!code) code = `LIVE-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+
+    db.prepare(
+      `INSERT INTO rooms (code, set_id, case_number, locale, host_anon_id, status, mode, current_round, round_phase, started_at)
+       VALUES (?, ?, ?, ?, ?, 'started', 'streamer', 1, 'waiting', datetime('now'))`,
+    ).run(code, params.setId, params.caseNumber, params.locale, params.hostAnonId);
+
+    db.prepare(
+      `INSERT OR IGNORE INTO room_members (room_code, anon_id, display_name, avatar_url, is_ready)
+       VALUES (?, ?, ?, ?, 1)`,
+    ).run(code, params.hostAnonId, params.displayName?.trim() ?? '', params.avatarUrl ?? null);
+
+    const state = await this.getRoomState(code);
+    if (!state) throw new Error('Failed to create streamer room');
+    return state;
+  }
+
+  async setStreamerRoundPhase(params: {
+    code: string;
+    hostAnonId: string;
+    roundIndex: number;
+    phase: StreamerRoundPhase;
+    deadlineAt?: string | null;
+    streamerInput?: string | null;
+    streamerCanonicalId?: number | null;
+    streamerCanonicalLabel?: string | null;
+    streamerWon?: boolean | null;
+  }): Promise<RoomState | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const cleanCode = params.code.trim().toUpperCase().slice(0, 12);
+    const room = db
+      .prepare(`SELECT host_anon_id FROM rooms WHERE code = ?`)
+      .get(cleanCode) as { host_anon_id: string } | undefined;
+    if (!room || room.host_anon_id !== params.hostAnonId) return null;
+
+    let verdictJson: string | null = null;
+    if (params.phase === 'revealed' && params.streamerInput) {
+      const state = await this.getRoomState(cleanCode);
+      const traps = state?.streamerChatTraps ?? [];
+      const hitTrap =
+        params.streamerCanonicalId !== null &&
+        params.streamerCanonicalId !== undefined &&
+        traps.some((t) => t.canonicalAnswerId === params.streamerCanonicalId);
+      verdictJson = JSON.stringify({
+        roundIndex: params.roundIndex,
+        streamerInput: params.streamerInput,
+        canonicalLabel: params.streamerCanonicalLabel ?? null,
+        hitTrap,
+        valid: Boolean(params.streamerCanonicalLabel),
+        streamerWon: Boolean(params.streamerWon),
+      });
+    }
+
+    db.prepare(
+      `UPDATE rooms
+       SET current_round = ?, round_phase = ?, round_deadline_at = ?, streamer_verdict_json = ?
+       WHERE code = ?`,
+    ).run(
+      params.roundIndex,
+      params.phase,
+      params.deadlineAt ?? null,
+      verdictJson,
+      cleanCode,
+    );
+
+    return this.getRoomState(cleanCode);
+  }
+
+  async submitStreamerChatVote(params: {
+    code: string;
+    roundIndex: number;
+    anonId: string;
+    displayName?: string;
+    rawInput: string;
+    canonicalAnswerId: number | null;
+    canonicalLabel: string;
+  }): Promise<RoomState | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const cleanCode = params.code.trim().toUpperCase().slice(0, 12);
+    const room = db
+      .prepare(`SELECT code, round_phase, current_round FROM rooms WHERE code = ?`)
+      .get(cleanCode) as { code: string; round_phase: string; current_round: number } | undefined;
+    if (!room) return null;
+
+    db.prepare(
+      `INSERT INTO streamer_chat_answers (room_code, round_index, anon_id, display_name, raw_input, canonical_answer_id, canonical_label)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(room_code, round_index, anon_id) DO UPDATE SET
+         raw_input = excluded.raw_input,
+         canonical_answer_id = excluded.canonical_answer_id,
+         canonical_label = excluded.canonical_label`,
+    ).run(
+      cleanCode,
+      params.roundIndex,
+      params.anonId,
+      params.displayName?.trim() ?? '',
+      params.rawInput.slice(0, 80),
+      params.canonicalAnswerId,
+      params.canonicalLabel,
+    );
+
+    return this.getRoomState(cleanCode);
+  }
+
+  async evaluateAndAwardTitles(anonId: string): Promise<{
+    newlyAwarded: EarnedTitleRecord[];
+    allTitles: EarnedTitleRecord[];
+  }> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const newlyAwarded: EarnedTitleRecord[] = [];
+
+    const rows = db
+      .prepare(
+        `SELECT
+          rs.round_index,
+          rs.canonical_answer_id,
+          rs.canonical_label,
+          rs.effective_popularity,
+          ps.locale,
+          ds.case_number,
+          q.total_attempts_en,
+          q.total_attempts_ru,
+          ca.count_en,
+          ca.count_ru,
+          ca.prior_en,
+          ca.prior_ru
+         FROM round_submissions rs
+         JOIN player_sessions ps ON ps.id = rs.session_id
+         JOIN daily_sets ds ON ds.id = ps.set_id
+         JOIN questions q ON q.id = rs.question_id
+         JOIN canonical_answers ca ON ca.id = rs.canonical_answer_id
+         WHERE ps.anon_id = ?
+           AND ps.completed_at IS NOT NULL
+           AND rs.canonical_answer_id IS NOT NULL
+           AND rs.effective_popularity IS NOT NULL`,
+      )
+      .all(anonId) as Array<{
+      round_index: number;
+      canonical_answer_id: number;
+      canonical_label: string;
+      effective_popularity: number;
+      locale: Locale;
+      case_number: number;
+      total_attempts_en: number;
+      total_attempts_ru: number;
+      count_en: number;
+      count_ru: number;
+      prior_en: number;
+      prior_ru: number;
+    }>;
+
+    const insertTitle = db.prepare(
+      `INSERT OR IGNORE INTO earned_titles
+        (anon_id, title_id, case_number, round_index, word_label, initial_popularity, settled_popularity)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    for (const r of rows) {
+      const total = r.locale === 'ru' ? r.total_attempts_ru : r.total_attempts_en;
+      const cnt = r.locale === 'ru' ? r.count_ru : r.count_en;
+      const prior = r.locale === 'ru' ? r.prior_ru : r.prior_en;
+      const settledPop = computeEffectivePopularity(cnt, total, prior);
+      const initialPop = Number(r.effective_popularity);
+
+      // Хранитель Тайны: < 0.5% (0.005)
+      if (settledPop < 0.005) {
+        const res = insertTitle.run(
+          anonId,
+          'secret_keeper',
+          r.case_number,
+          r.round_index,
+          r.canonical_label,
+          initialPop,
+          settledPop,
+        );
+        if (res.changes > 0) {
+          newlyAwarded.push({
+            id: Number(res.lastInsertRowid),
+            anonId,
+            titleId: 'secret_keeper',
+            caseNumber: r.case_number,
+            roundIndex: r.round_index,
+            wordLabel: r.canonical_label,
+            initialPopularity: initialPop,
+            settledPopularity: settledPop,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+
+      // Пророк: <= 2% initially, grew to >= 15% later
+      if (initialPop <= 0.02 && settledPop >= 0.15) {
+        const res = insertTitle.run(
+          anonId,
+          'prophet',
+          r.case_number,
+          r.round_index,
+          r.canonical_label,
+          initialPop,
+          settledPop,
+        );
+        if (res.changes > 0) {
+          newlyAwarded.push({
+            id: Number(res.lastInsertRowid),
+            anonId,
+            titleId: 'prophet',
+            caseNumber: r.case_number,
+            roundIndex: r.round_index,
+            wordLabel: r.canonical_label,
+            initialPopularity: initialPop,
+            settledPopularity: settledPop,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+    }
+
+    const allTitles = await this.getEarnedTitles(anonId);
+    return { newlyAwarded, allTitles };
+  }
+
+  async getEarnedTitles(anonId: string): Promise<EarnedTitleRecord[]> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    const rows = db
+      .prepare(
+        `SELECT id, anon_id, title_id, case_number, round_index, word_label, initial_popularity, settled_popularity, created_at
+         FROM earned_titles
+         WHERE anon_id = ?
+         ORDER BY created_at DESC`,
+      )
+      .all(anonId) as Array<Record<string, unknown>>;
+
+    return rows.map((r) => ({
+      id: Number(r.id),
+      anonId: String(r.anon_id),
+      titleId: r.title_id === 'prophet' ? 'prophet' : 'secret_keeper',
+      caseNumber: Number(r.case_number),
+      roundIndex: Number(r.round_index),
+      wordLabel: String(r.word_label),
+      initialPopularity: Number(r.initial_popularity),
+      settledPopularity: Number(r.settled_popularity),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  async applyAppealVerdict(params: {
+    sessionId: number;
+    roundIndex: number;
+    locale: Locale;
+    granted: boolean;
+    matchedCanonicalId: number | null;
+    newCanonicalEn?: string;
+    newCanonicalRu?: string;
+    rawInput: string;
+    bonusGrace: number;
+    extraSin: number;
+  }): Promise<{ session: PlayerSession; submission: RoundSubmission } | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+
+    const sessionRow = db
+      .prepare(`SELECT * FROM player_sessions WHERE id = ?`)
+      .get(params.sessionId) as Record<string, unknown> | undefined;
+    if (!sessionRow) return null;
+    if (sessionRow.appeal_used_round !== null && sessionRow.appeal_used_round !== undefined) {
+      return null;
+    }
+
+    const subRow = db
+      .prepare(`SELECT * FROM round_submissions WHERE session_id = ? AND round_index = ?`)
+      .get(params.sessionId, params.roundIndex) as Record<string, unknown> | undefined;
+    if (!subRow) return null;
+
+    const questionId = Number(subRow.question_id);
+    const oldStealth = Number(subRow.final_stealth);
+    const oldThreatDelta = Number(subRow.threat_delta);
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      let resolvedCanonicalId = params.matchedCanonicalId;
+      let resolvedLabel: string | null = params.rawInput.trim();
+
+      if (params.granted) {
+        const synCol = params.locale === 'ru' ? 'synonyms_ru' : 'synonyms_en';
+        const labelCol = params.locale === 'ru' ? 'canonical_ru' : 'canonical_en';
+        const countCol = params.locale === 'ru' ? 'count_ru' : 'count_en';
+
+        if (resolvedCanonicalId) {
+          const ca = db
+            .prepare(`SELECT ${labelCol} AS lbl, ${synCol} AS syns FROM canonical_answers WHERE id = ?`)
+            .get(resolvedCanonicalId) as { lbl: string; syns: string } | undefined;
+          if (ca) {
+            resolvedLabel = ca.lbl;
+            const list = JSON.parse(ca.syns || '[]') as string[];
+            if (!list.some((s) => s.toLowerCase() === params.rawInput.trim().toLowerCase())) {
+              list.push(params.rawInput.trim());
+              db.prepare(`UPDATE canonical_answers SET ${synCol} = ?, ${countCol} = ${countCol} + 1 WHERE id = ?`).run(
+                JSON.stringify(list),
+                resolvedCanonicalId,
+              );
+            } else {
+              db.prepare(`UPDATE canonical_answers SET ${countCol} = ${countCol} + 1 WHERE id = ?`).run(
+                resolvedCanonicalId,
+              );
+            }
+          }
+        } else {
+          const enLabel = (params.newCanonicalEn || params.rawInput).trim();
+          const ruLabel = (params.newCanonicalRu || params.rawInput).trim();
+          resolvedLabel = params.locale === 'ru' ? ruLabel : enLabel;
+          const ins = db
+            .prepare(
+              `INSERT OR IGNORE INTO canonical_answers
+                (question_id, canonical_en, canonical_ru, synonyms_en, synonyms_ru, prior_en, prior_ru, count_en, count_ru)
+               VALUES (?, ?, ?, ?, ?, 0.008, 0.008, ?, ?)`,
+            )
+            .run(
+              questionId,
+              enLabel,
+              ruLabel,
+              JSON.stringify([params.rawInput.trim()]),
+              JSON.stringify([params.rawInput.trim()]),
+              params.locale === 'en' ? 1 : 0,
+              params.locale === 'ru' ? 1 : 0,
+            );
+          if (ins.changes > 0) {
+            resolvedCanonicalId = Number(ins.lastInsertRowid);
+          }
+        }
+
+        const newTotalGrace = Math.max(0, Number(sessionRow.total_stealth) - oldStealth + params.bonusGrace);
+        const newThreat = Math.max(0, Number(sessionRow.threat_level) - Math.max(0, oldThreatDelta));
+
+        db.prepare(
+          `UPDATE round_submissions
+           SET canonical_answer_id = ?, canonical_label = ?, effective_popularity = 0.008,
+               base_stealth = ?, final_stealth = ?, threat_delta = 0, tier = 'GHOST'
+           WHERE id = ?`,
+        ).run(
+          resolvedCanonicalId,
+          resolvedLabel,
+          params.bonusGrace,
+          params.bonusGrace,
+          Number(subRow.id),
+        );
+
+        db.prepare(
+          `UPDATE player_sessions
+           SET total_stealth = ?, threat_level = ?, appeal_used_round = ?
+           WHERE id = ?`,
+        ).run(newTotalGrace, newThreat, params.roundIndex, params.sessionId);
+      } else {
+        const newThreat = Math.min(100, Number(sessionRow.threat_level) + params.extraSin);
+        db.prepare(
+          `UPDATE round_submissions
+           SET threat_delta = threat_delta + ?
+           WHERE id = ?`,
+        ).run(params.extraSin, Number(subRow.id));
+
+        db.prepare(
+          `UPDATE player_sessions
+           SET threat_level = ?, appeal_used_round = ?
+           WHERE id = ?`,
+        ).run(newThreat, params.roundIndex, params.sessionId);
+      }
+
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+
+    const updatedSession = db
+      .prepare(`SELECT * FROM player_sessions WHERE id = ?`)
+      .get(params.sessionId) as Record<string, unknown>;
+    const updatedSub = db
+      .prepare(`SELECT * FROM round_submissions WHERE id = ?`)
+      .get(Number(subRow.id)) as Record<string, unknown>;
+
+    return {
+      session: this.mapSession(updatedSession),
+      submission: this.mapSubmission(updatedSub),
+    };
   }
 }

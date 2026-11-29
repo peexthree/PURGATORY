@@ -294,6 +294,10 @@ export async function GET(request: NextRequest) {
   const rankPair = RANK_LABELS[rankKey];
   const rankDisplay = rankPair ? (isRu ? rankPair.ru : rankPair.en) : rankKey;
   const patternRaw = (searchParams.get('pattern') ?? 'G,S,C,G,S,E,G').split(',').slice(0, 7);
+  const rarestPct = (searchParams.get('rarest') ?? '').slice(0, 10);
+  const dramaLine = (searchParams.get('drama') ?? '').slice(0, 80);
+  const playerName = (searchParams.get('name') ?? '').slice(0, 24);
+  const heavenLvl = (searchParams.get('heaven') ?? '').slice(0, 2);
 
   const isInfernal = rankKey === 'BURN_NOTICE' || rankKey === 'COMPROMISED';
   const verdictColor = isInfernal ? '#E13B45' : '#F5C451';
@@ -423,12 +427,19 @@ export async function GET(request: NextRequest) {
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '14px',
-            marginTop: '12px',
+            gap: '12px',
+            marginTop: '10px',
           }}
         >
-          <div style={{ display: 'flex', fontSize: 16, color: '#C2B8DE', letterSpacing: '0.16em' }}>
-            {isRu ? 'ПРОФИЛЬ 7 ИСПЫТАНИЙ (БЕЗ СПОЙЛЕРОВ)' : '7-TRIAL ASCENSION PROFILE (NO SPOILERS)'}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', fontSize: 16, color: '#C2B8DE', letterSpacing: '0.16em' }}>
+              {isRu ? 'ТРАЕКТОРИЯ ДУШИ (БЕЗ СПОЙЛЕРОВ)' : '7-TRIAL SOUL TRAJECTORY (NO SPOILERS)'}
+            </div>
+            {rarestPct ? (
+              <div style={{ display: 'flex', fontSize: 16, color: '#FCD34D', fontWeight: 700 }}>
+                {isRu ? `РЕДЧАЙШИЙ: ${rarestPct} — почти никто не назвал` : `RAREST PICK: ${rarestPct} — almost no one named it`}
+              </div>
+            ) : null}
           </div>
           <div style={{ display: 'flex', gap: '16px' }}>
             {patternRaw.map((code, idx) => {
@@ -444,7 +455,7 @@ export async function GET(request: NextRequest) {
                     alignItems: 'center',
                     justifyContent: 'center',
                     flex: 1,
-                    height: '112px',
+                    height: '98px',
                     backgroundColor: meta.bg,
                     border: `3px solid ${meta.color}`,
                     borderRadius: '14px',
@@ -454,16 +465,40 @@ export async function GET(request: NextRequest) {
                   <div style={{ display: 'flex', fontSize: 14, opacity: 0.85 }}>
                     #{idx + 1} {isOverdrive ? 'x2' : ''}
                   </div>
-                  <div style={{ display: 'flex', fontSize: 28, fontWeight: 800, marginTop: '6px' }}>
+                  <div style={{ display: 'flex', fontSize: 26, fontWeight: 800, marginTop: '4px' }}>
                     {clean}
                   </div>
-                  <div style={{ display: 'flex', fontSize: 12, marginTop: '4px' }}>
+                  <div style={{ display: 'flex', fontSize: 12, marginTop: '2px' }}>
                     {isRu ? meta.labelRu : meta.labelEn}
                   </div>
                 </div>
               );
             })}
           </div>
+          {dramaLine ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: '#16102A',
+                border: '2px solid #433470',
+                borderRadius: '10px',
+                padding: '10px 16px',
+                fontSize: 17,
+                color: '#FDE68A',
+              }}
+            >
+              <div style={{ display: 'flex' }}>{dramaLine}</div>
+              {playerName && heavenLvl ? (
+                <div style={{ display: 'flex', color: '#67E8F9', fontSize: 15 }}>
+                  {isRu
+                    ? `@${playerName} · ${heavenLvl}-е Небо`
+                    : `@${playerName} · ${heavenLvl}th Heaven`}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {/* Footer */}

@@ -1,4 +1,6 @@
 export * from "./PurgatoryIcons";
+export * from "./PurgatoryFeatureIcons";
+export * from "./PurgatoryDecor";
 export {
   RoomSoulsIcon,
   RoomStartIcon,

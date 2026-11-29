@@ -1,4 +1,5 @@
 import type { AgentRank, ClearanceTier, Locale, RoundSubmission } from '@/db/types';
+import { buildVerdictSummary } from './engine';
 
 export interface UiStrings {
   brandPrimary: string;
@@ -393,21 +394,19 @@ export function formatShareText(params: {
     bargainUsed = false,
   } = params;
   const caseStr = String(caseNumber).padStart(3, '0');
-  const pips = submissions
-    .map((s) => `${s.overdriveUsed ? '⚡' : ''}${TIER_EMOJI[s.tier] ?? '⚖️'}`)
-    .join('');
-
-  const validPops = submissions
-    .map((s) => s.effectivePopularity)
-    .filter((p): p is number => p !== null);
-  const minPop = validPops.length > 0 ? Math.min(...validPops) : null;
+  const verdict = buildVerdictSummary({
+    submissions,
+    totalGrace: totalStealth,
+    threatLevel,
+    locale,
+  });
+  const pips = verdict.emojiTrail;
 
   if (locale === 'ru') {
     const rankLabel = UI_COPY.ru.rankNames[rank];
-    const hookLine =
-      minPop !== null
-        ? `💎 Самый редкий ответ: ${(minPop * 100).toFixed(1)}% (скрыто)`
-        : '';
+    const hookLine = verdict.rarestPctStr
+      ? `💎 ${verdict.rarestPctStr} — почти никто не назвал`
+      : '';
     const extraTags = [
       blitzCompleted ? '⚡ БЛИЦ' : '',
       bargainUsed ? '😈 Сделка с Бесом' : '',
@@ -421,6 +420,7 @@ export function formatShareText(params: {
       `БЛАГОДАТЬ: ${totalStealth.toLocaleString('ru-RU')} · ГРЕХ: ${threatLevel}%`,
       pips,
       hookLine,
+      `📜 ${verdict.dramaLine}`,
       extraTags && !blitzCompleted ? extraTags : bargainUsed ? '😈 Сделка с Бесом' : '',
       originUrl ?? '',
     ]
@@ -429,16 +429,16 @@ export function formatShareText(params: {
   }
 
   const rankLabel = UI_COPY.en.rankNames[rank];
-  const hookLine =
-    minPop !== null
-      ? `💎 Rarest answer: ${(minPop * 100).toFixed(1)}% (hidden)`
-      : '';
+  const hookLine = verdict.rarestPctStr
+    ? `💎 ${verdict.rarestPctStr} — almost no one named it`
+    : '';
   return [
     `${RANK_EMOJI[rank]} PURGATORY // TRIAL #${caseStr}${blitzCompleted ? ' ⚡ BLITZ' : ''}`,
     `VERDICT: ${rankLabel} · TOP ${percentile}%`,
     `GRACE: ${totalStealth.toLocaleString('en-US')} · SIN: ${threatLevel}%`,
     pips,
     hookLine,
+    `📜 ${verdict.dramaLine}`,
     bargainUsed ? "😈 Devil's Bargain" : '',
     originUrl ?? '',
   ]
@@ -451,28 +451,37 @@ export function formatChallengeText(params: {
   caseNumber: number;
   totalStealth: number;
   percentile: number;
+  heavenLevel?: number;
   challengerName?: string | null;
   challengeUrl: string;
 }): string {
-  const { locale, caseNumber, totalStealth, percentile, challengerName, challengeUrl } = params;
+  const {
+    locale,
+    caseNumber,
+    totalStealth,
+    percentile,
+    heavenLevel = 4,
+    challengerName,
+    challengeUrl,
+  } = params;
   const caseStr = String(caseNumber).padStart(3, '0');
   const who = challengerName?.trim();
 
   if (locale === 'ru') {
     return [
-      `⚔️ ВЫЗОВ НА ДУЭЛЬ В «ЧИСТИЛИЩЕ» // СУД #${caseStr}`,
-      who ? `${who} бросает тебе вызов!` : 'Тебе бросили вызов!',
-      `Цель: побить ${totalStealth.toLocaleString('ru-RU')} благодати (Топ ${percentile}%)`,
-      '7 испытаний между Раем и Адом — сможешь ответить реже толпы?',
+      `👻 ПРИЗРАЧНАЯ ДУЭЛЬ В «ЧИСТИЛИЩЕ» // СУД #${caseStr}`,
+      who
+        ? `${who} дошёл до ${heavenLevel}-го Неба (${totalStealth.toLocaleString('ru-RU')} благодати · Топ ${percentile}%). Сможешь не сгореть на тех же вопросах?`
+        : `Душа дошла до ${heavenLevel}-го Неба (${totalStealth.toLocaleString('ru-RU')} благодати). Сможешь не сгореть?`,
       challengeUrl,
     ].join('\n');
   }
 
   return [
-    `⚔️ DUEL CHALLENGE IN PURGATORY // TRIAL #${caseStr}`,
-    who ? `${who} challenges you!` : 'You have been challenged!',
-    `Target: beat ${totalStealth.toLocaleString('en-US')} grace (Top ${percentile}%)`,
-    '7 trials between Heaven and Hell — can you outthink the crowd?',
+    `👻 GHOST DUEL IN PURGATORY // TRIAL #${caseStr}`,
+    who
+      ? `${who} reached ${heavenLevel}th Heaven (${totalStealth.toLocaleString('en-US')} grace · Top ${percentile}%). Can you survive the same trials?`
+      : `A soul reached ${heavenLevel}th Heaven (${totalStealth.toLocaleString('en-US')} grace). Can you beat it?`,
     challengeUrl,
   ].join('\n');
 }

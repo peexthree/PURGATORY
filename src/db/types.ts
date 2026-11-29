@@ -61,6 +61,7 @@ export interface PlayerSession {
   overdriveUsedRound: number | null;
   interceptUsedRound: number | null;
   bargainUsedRound?: number | null;
+  appealUsedRound?: number | null;
   completedAt: string | null;
   createdAt: string;
 }
@@ -231,6 +232,64 @@ export interface GameRepository {
   }>;
   getAppSetting(key: string): Promise<string | null>;
   setAppSetting(key: string, value: string): Promise<void>;
+
+  // Ghost Duel (Async PvP)
+  createGhostDuel(params: {
+    sessionId: number;
+    creatorName: string;
+  }): Promise<GhostDuelRecord | null>;
+  getGhostDuel(id: string): Promise<GhostDuelRecord | null>;
+
+  // Streamer vs Chat mode
+  createStreamerRoom(params: {
+    setId: number;
+    caseNumber: number;
+    locale: Locale;
+    hostAnonId: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+  }): Promise<RoomState>;
+  setStreamerRoundPhase(params: {
+    code: string;
+    hostAnonId: string;
+    roundIndex: number;
+    phase: StreamerRoundPhase;
+    deadlineAt?: string | null;
+    streamerInput?: string | null;
+    streamerCanonicalId?: number | null;
+    streamerCanonicalLabel?: string | null;
+    streamerWon?: boolean | null;
+  }): Promise<RoomState | null>;
+  submitStreamerChatVote(params: {
+    code: string;
+    roundIndex: number;
+    anonId: string;
+    displayName?: string;
+    rawInput: string;
+    canonicalAnswerId: number | null;
+    canonicalLabel: string;
+  }): Promise<RoomState | null>;
+
+  // Live Crowd Titles (Prophet & Secret Keeper)
+  evaluateAndAwardTitles(anonId: string): Promise<{
+    newlyAwarded: EarnedTitleRecord[];
+    allTitles: EarnedTitleRecord[];
+  }>;
+  getEarnedTitles(anonId: string): Promise<EarnedTitleRecord[]>;
+
+  // AI Judge Appeal & Caching
+  applyAppealVerdict(params: {
+    sessionId: number;
+    roundIndex: number;
+    locale: Locale;
+    granted: boolean;
+    matchedCanonicalId: number | null;
+    newCanonicalEn?: string;
+    newCanonicalRu?: string;
+    rawInput: string;
+    bonusGrace: number;
+    extraSin: number;
+  }): Promise<{ session: PlayerSession; submission: RoundSubmission } | null>;
 }
 
 export interface LeaderboardEntry {
@@ -253,6 +312,24 @@ export interface LeaderboardResponse {
 }
 
 export type RoomStatus = 'waiting' | 'started';
+export type RoomMode = 'standard' | 'streamer';
+export type StreamerRoundPhase = 'waiting' | 'collecting' | 'streamer_turn' | 'revealed';
+
+export interface StreamerChatTrap {
+  canonicalAnswerId: number | null;
+  label: string;
+  count: number;
+  share: number;
+}
+
+export interface StreamerVerdict {
+  roundIndex: number;
+  streamerInput: string;
+  canonicalLabel: string | null;
+  hitTrap: boolean;
+  valid: boolean;
+  streamerWon: boolean;
+}
 
 export interface RoomMemberState {
   anonId: string;
@@ -273,9 +350,53 @@ export interface RoomState {
   locale: Locale;
   hostAnonId: string;
   status: RoomStatus;
+  mode?: RoomMode;
+  currentRound?: number;
+  roundPhase?: StreamerRoundPhase;
+  roundDeadlineAt?: string | null;
+  streamerChatTraps?: StreamerChatTrap[];
+  streamerTotalChatVotes?: number;
+  streamerVerdict?: StreamerVerdict | null;
   startedAt: string | null;
   createdAt: string;
   members: RoomMemberState[];
+}
+
+export interface GhostRoundSnapshot {
+  roundIndex: number;
+  soulPosPct: number;
+  tier: ClearanceTier;
+  graceAfter: number;
+  threatAfter: number;
+  overdriveUsed: boolean;
+  wordLabel: string | null;
+}
+
+export interface GhostDuelRecord {
+  id: string;
+  setId: number;
+  caseNumber: number;
+  locale: Locale;
+  creatorName: string;
+  totalGrace: number;
+  threatLevel: number;
+  agentRank: AgentRank;
+  rounds: GhostRoundSnapshot[];
+  createdAt: string;
+}
+
+export type SpecialTitleId = 'prophet' | 'secret_keeper';
+
+export interface EarnedTitleRecord {
+  id: number;
+  anonId: string;
+  titleId: SpecialTitleId;
+  caseNumber: number;
+  roundIndex: number;
+  wordLabel: string;
+  initialPopularity: number;
+  settledPopularity: number;
+  createdAt: string;
 }
 
 export interface AccountProfileSummary {

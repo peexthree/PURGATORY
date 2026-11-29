@@ -3,11 +3,14 @@
 import { useEffect, useState } from 'react';
 import type {
   AgentRank,
+  EarnedTitleRecord,
+  GhostDuelRecord,
   Locale,
   PlayerSession,
   RoundAftermath,
   RoundSubmission,
 } from '@/db/types';
+import { buildVerdictSummary } from '@/lib/engine';
 import { formatChallengeText, formatShareText, type UiStrings } from '@/lib/i18n';
 import {
   ActionCardIcon,
@@ -15,9 +18,20 @@ import {
   ActionCopyIcon,
   ActionReturnIcon,
   BookOfFatesIcon,
+  GhostDuelCrestSvg,
+  GhostDuelSwordsIcon,
+  GhostSoulOrbIcon,
   HourglassTrialIcon,
+  ProphetOracleIcon,
+  SecretKeeperKeyIcon,
   TacticWingsX2Icon,
+  TitleRibbonProphetSvg,
+  TitleRibbonSecretKeeperSvg,
+  VerdictCornerHeavenSvg,
+  VerdictCornerHellSvg,
   VerdictCrownIcon,
+  VerdictDividerHeavenSvg,
+  VerdictDividerHellSvg,
 } from './icons';
 import { TIER_STYLES, TierIcon } from './TierBadge';
 
@@ -34,6 +48,8 @@ interface FinalDossierReportProps {
   nextResetUtc: string;
   duelTarget?: number | null;
   duelPattern?: string | null;
+  ghostDuel?: GhostDuelRecord | null;
+  newlyAwardedTitles?: EarnedTitleRecord[];
   challengerName?: string | null;
   blitzCompleted?: boolean;
   onOpenArchive: () => void;
@@ -73,6 +89,8 @@ export function FinalDossierReport({
   nextResetUtc,
   duelTarget = null,
   duelPattern = null,
+  ghostDuel = null,
+  newlyAwardedTitles = [],
   challengerName = null,
   blitzCompleted = false,
   onOpenArchive,
@@ -98,13 +116,24 @@ export function FinalDossierReport({
     .map((s) => `${TIER_STYLES[s.tier].shortCode}${s.overdriveUsed ? '*' : ''}`)
     .join(',');
 
+  const verdictSummary = buildVerdictSummary({
+    submissions,
+    totalGrace: session.totalStealth,
+    threatLevel: session.threatLevel,
+    locale,
+  });
+
   const ogUrl = `/api/og?case=${encodeURIComponent(caseStr)}&score=${encodeURIComponent(
     String(session.totalStealth),
   )}&threat=${encodeURIComponent(String(session.threatLevel))}&top=${encodeURIComponent(
     String(percentile),
   )}&rank=${encodeURIComponent(agentRank)}&pattern=${encodeURIComponent(
     patternParam,
-  )}&lang=${encodeURIComponent(locale)}`;
+  )}&lang=${encodeURIComponent(locale)}&rarest=${encodeURIComponent(
+    verdictSummary.rarestPctStr ?? '',
+  )}&drama=${encodeURIComponent(verdictSummary.dramaLine)}&heaven=${encodeURIComponent(
+    String(verdictSummary.heavenLevel),
+  )}&name=${encodeURIComponent(challengerName ?? '')}`;
 
   const copyTextSafe = async (text: string) => {
     const fallbackExecCopy = () => {
@@ -167,16 +196,38 @@ export function FinalDossierReport({
 
   const handleCopyChallenge = async () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    let ghostQs = '';
+    try {
+      const res = await fetch('/api/duels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: session.id,
+          anonId: session.anonId,
+          creatorName: challengerName ?? 'Wanderer',
+        }),
+      });
+      if (res.ok) {
+        const duelData = (await res.json()) as { id?: string };
+        if (duelData.id) {
+          ghostQs = `&ghost=${encodeURIComponent(duelData.id)}`;
+        }
+      }
+    } catch {
+      // Fallback to standard duel link
+    }
+
     const challengerQs = challengerName
       ? `&challenger=${encodeURIComponent(challengerName)}`
       : '';
     const patternQs = patternParam ? `&p=${encodeURIComponent(patternParam)}` : '';
-    const url = `${origin}/?case=${caseNumber}&duel=${session.totalStealth}&lang=${locale}${challengerQs}${patternQs}`;
+    const url = `${origin}/?case=${caseNumber}&duel=${session.totalStealth}&lang=${locale}${ghostQs}${challengerQs}${patternQs}`;
     const text = formatChallengeText({
       locale,
       caseNumber,
       totalStealth: session.totalStealth,
       percentile,
+      heavenLevel: verdictSummary.heavenLevel,
       challengerName,
       challengeUrl: url,
     });
@@ -277,12 +328,15 @@ export function FinalDossierReport({
                     : 'border-[#140c24] bg-[#fb4d58]/20 text-[#fb4d58]'
               }`}
             >
-              <span className="font-mono-tech text-xs font-extrabold tracking-[0.12em] uppercase">
-                {session.totalStealth > duelTarget
-                  ? copy.duelWon
-                  : session.totalStealth === duelTarget
-                    ? copy.duelTie
-                    : copy.duelLost}
+              <span className="font-mono-tech inline-flex items-center gap-2.5 text-xs font-extrabold tracking-[0.12em] uppercase">
+                <GhostDuelCrestSvg className="h-10 w-auto shrink-0" />
+                <span>
+                  {session.totalStealth > duelTarget
+                    ? copy.duelWon
+                    : session.totalStealth === duelTarget
+                      ? copy.duelTie
+                      : copy.duelLost}
+                </span>
               </span>
               <span className="font-mono-tech text-xs font-bold text-[#fdf8ef]">
                 {session.totalStealth.toLocaleString()} vs {duelTarget.toLocaleString()}
@@ -398,6 +452,93 @@ export function FinalDossierReport({
           </div>
         </div>
 
+        {/* Newly Awarded Dynamic Titles (Prophet & Secret Keeper) */}
+        {newlyAwardedTitles.length > 0 ? (
+          <div className="mt-4 space-y-2">
+            {newlyAwardedTitles.map((t) => (
+              <div
+                key={t.id}
+                className="animate-stamp-in flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-[#fcd34d] bg-[#2b2109]/90 px-3.5 py-2.5 shadow-[0_3px_0_#140c24]"
+              >
+                <div className="flex items-center gap-3">
+                  {t.titleId === 'secret_keeper' ? (
+                    <SecretKeeperKeyIcon size={40} active className="shrink-0" />
+                  ) : (
+                    <ProphetOracleIcon size={40} active className="shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-mono-tech text-[11px] font-extrabold tracking-[0.1em] text-[#fcd34d] uppercase">
+                      {t.titleId === 'secret_keeper'
+                        ? locale === 'ru'
+                          ? 'ЗОЛОТАЯ МЕТКА: ХРАНИТЕЛЬ ТАЙНЫ'
+                          : 'GOLDEN SEAL: SECRET KEEPER'
+                        : locale === 'ru'
+                          ? 'ТИТУЛ РЕЛИКВАРИЯ: ПРОРОК'
+                          : 'RELIQUARY TITLE: PROPHET'}
+                    </div>
+                    <div className="mt-0.5 text-xs text-[#fef3c7]">
+                      {t.titleId === 'secret_keeper'
+                        ? locale === 'ru'
+                          ? `«${t.wordLabel}» удержался ниже 0.5% (${(t.settledPopularity * 100).toFixed(2)}%)`
+                          : `"${t.wordLabel}" stayed below 0.5% (${(t.settledPopularity * 100).toFixed(2)}%)`
+                        : locale === 'ru'
+                          ? `«${t.wordLabel}» вырос с ${(t.initialPopularity * 100).toFixed(1)}% до ${(t.settledPopularity * 100).toFixed(1)}%`
+                          : `"${t.wordLabel}" surged from ${(t.initialPopularity * 100).toFixed(1)}% to ${(t.settledPopularity * 100).toFixed(1)}%`}
+                    </div>
+                  </div>
+                </div>
+                {t.titleId === 'secret_keeper' ? (
+                  <TitleRibbonSecretKeeperSvg active className="h-9 w-auto shrink-0" />
+                ) : (
+                  <TitleRibbonProphetSvg active className="h-9 w-auto shrink-0" />
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Spoiler-Free Verdict Card Trajectory Summary */}
+        <div className="cel-subcard relative mt-4 overflow-hidden rounded-xl border border-[#433470] bg-[#16102a]/85 p-4">
+          {session.threatLevel >= 60 ? (
+            <>
+              <VerdictCornerHellSvg className="pointer-events-none absolute top-1 left-1 h-8 w-8 opacity-85" />
+              <VerdictCornerHellSvg className="pointer-events-none absolute top-1 right-1 h-8 w-8 -scale-x-100 opacity-85" />
+            </>
+          ) : (
+            <>
+              <VerdictCornerHeavenSvg className="pointer-events-none absolute top-1 left-1 h-8 w-8 opacity-85" />
+              <VerdictCornerHeavenSvg className="pointer-events-none absolute top-1 right-1 h-8 w-8 -scale-x-100 opacity-85" />
+            </>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-6">
+            <span className="font-mono-tech text-[10px] font-bold tracking-[0.14em] text-[#c2b8de] uppercase">
+              {locale === 'ru' ? 'КАРТОЧКА ПРИГОВОРА (БЕЗ СПОЙЛЕРОВ)' : 'VERDICT CARD (SPOILER-FREE)'}
+            </span>
+            {verdictSummary.rarestPctStr ? (
+              <span className="font-mono-tech rounded-md bg-[#fcd34d]/15 px-2 py-0.5 text-[11px] font-bold text-[#fcd34d]">
+                {locale === 'ru'
+                  ? `💎 ${verdictSummary.rarestPctStr} — почти никто не назвал`
+                  : `💎 ${verdictSummary.rarestPctStr} — almost no one named it`}
+              </span>
+            ) : null}
+          </div>
+          <div className="my-2 flex justify-center">
+            {session.threatLevel >= 60 ? (
+              <VerdictDividerHellSvg className="h-4 w-full max-w-[340px]" />
+            ) : (
+              <VerdictDividerHeavenSvg className="h-4 w-full max-w-[340px]" />
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xl tracking-wider sm:text-2xl">
+              {verdictSummary.emojiTrail}
+            </div>
+            <div className="text-xs font-medium text-[#fde68a]">
+              {verdictSummary.dramaLine}
+            </div>
+          </div>
+        </div>
+
         {/* Share & Duel Actions (SaaS Hierarchy: Primary Duel CTA + Secondary Share/Card) */}
         <div className="mt-5 space-y-2.5">
           <button
@@ -405,7 +546,11 @@ export function FinalDossierReport({
             onClick={handleCopyChallenge}
             className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#67e8f9] to-[#a5f3fc] px-5 py-3.5 text-sm font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105"
           >
-            {challengeCopied ? <ActionCheckIcon size={26} /> : <VerdictCrownIcon size={26} />}
+            {challengeCopied ? (
+              <ActionCheckIcon size={32} />
+            ) : (
+              <GhostDuelSwordsIcon size={34} active />
+            )}
             <span>
               {challengeCopied
                 ? copy.challengeCopied
@@ -421,7 +566,7 @@ export function FinalDossierReport({
               onClick={handleCopyShare}
               className="pg-trigger tap-target font-mono-tech flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-2.5 text-xs font-extrabold tracking-[0.09em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073]"
             >
-              {copied ? <ActionCheckIcon size={24} /> : <ActionCopyIcon size={24} />}
+              {copied ? <ActionCheckIcon size={30} /> : <ActionCopyIcon size={30} />}
               <span>{copied ? copy.copiedReport : copy.copyReport}</span>
             </button>
 
@@ -431,7 +576,7 @@ export function FinalDossierReport({
               aria-expanded={showOgPreview}
               className="pg-trigger tap-target font-mono-tech flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-4 py-2.5 text-xs font-bold tracking-[0.09em] text-[#fdf8ef] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356]"
             >
-              <ActionCardIcon size={24} />
+              <ActionCardIcon size={30} />
               <span>{copy.shareImageBtn}</span>
             </button>
           </div>
@@ -560,6 +705,17 @@ export function FinalDossierReport({
                         {aft.rarestGem.label}
                       </span>
                     ) : null}
+                    {ghostDuel ? (() => {
+                      const gRound = ghostDuel.rounds.find(
+                        (gr) => gr.roundIndex === sub.roundIndex,
+                      );
+                      return gRound?.wordLabel ? (
+                        <span className="font-mono-tech inline-flex items-center gap-1 rounded bg-[#2d1e57] px-1.5 py-0.5 text-[11px] text-[#c4b5fd]">
+                          <GhostSoulOrbIcon size={20} active />
+                          <span>{ghostDuel.creatorName}: {gRound.wordLabel}</span>
+                        </span>
+                      ) : null;
+                    })() : null}
                   </div>
                 </div>
 
@@ -567,10 +723,10 @@ export function FinalDossierReport({
                   <span
                     className={`font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 px-2 py-1 text-[11px] font-bold ${style.border} ${style.bg} ${style.text}`}
                   >
-                    <TierIcon tier={sub.tier} size={26} />
+                    <TierIcon tier={sub.tier} size={32} />
                     <span>{copy.tierNames[sub.tier]}</span>
                     {sub.overdriveUsed ? (
-                      <TacticWingsX2Icon size={20} armed />
+                      <TacticWingsX2Icon size={26} armed />
                     ) : null}
                   </span>
                   <span className="font-mono-tech w-16 text-right text-sm font-bold text-[#fcd34d]">

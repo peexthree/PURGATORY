@@ -1,25 +1,41 @@
 'use client';
 
-import { useState } from 'react';
-import type { Locale, RoomState } from '@/db/types';
+import { useEffect, useState } from 'react';
+import type { Locale, RoomState, StreamerRoundPhase } from '@/db/types';
 import { DossierDialog } from './DossierDialog';
 import {
   ActionCheckIcon,
   ActionCopyIcon,
+  ChatTrapCageIcon,
   RoomLeaveIcon,
   RoomSoulsIcon,
   RoomStartIcon,
+  StreamerBroadcastIcon,
+  StreamerOverlayBannerSvg,
   VerdictCrownIcon,
 } from './icons';
+
+export interface StreamerRoomState extends RoomState {
+  currentQuestion?: {
+    roundIndex: number;
+    prompt: string;
+    hint: string;
+    categoryType: string;
+  } | null;
+}
 
 interface RoomLobbyDialogProps {
   open: boolean;
   onClose: () => void;
-  room: RoomState | null;
+  room: StreamerRoomState | null;
   anonId: string | null;
   locale: Locale;
   caseNumber: number;
   onCreateRoom: () => Promise<void>;
+  onCreateStreamerRoom?: () => Promise<void>;
+  onStreamerPhase?: (roundIndex: number, phase: StreamerRoundPhase) => Promise<void>;
+  onStreamerVote?: (rawInput: string) => Promise<void>;
+  onStreamerAnswer?: (rawInput: string) => Promise<void>;
   onJoinRoom: (code: string) => Promise<void>;
   onToggleReady: (ready: boolean) => Promise<void>;
   onStartRoom: () => Promise<void>;
@@ -36,6 +52,10 @@ export function RoomLobbyDialog({
   locale,
   caseNumber,
   onCreateRoom,
+  onCreateStreamerRoom,
+  onStreamerPhase,
+  onStreamerVote,
+  onStreamerAnswer,
   onJoinRoom,
   onToggleReady,
   onStartRoom,
@@ -45,6 +65,24 @@ export function RoomLobbyDialog({
 }: RoomLobbyDialogProps) {
   const [joinCode, setJoinCode] = useState('');
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [streamerInput, setStreamerInput] = useState('');
+  const [voteSentRound, setVoteSentRound] = useState<number | null>(null);
+  const [secLeft, setSecLeft] = useState<number>(0);
+
+  useEffect(() => {
+    if (!room?.roundDeadlineAt || room.roundPhase !== 'collecting') {
+      setSecLeft(0);
+      return;
+    }
+    const tick = () => {
+      const diff = Math.max(0, Math.ceil((Date.parse(room.roundDeadlineAt!) - Date.now()) / 1000));
+      setSecLeft(diff);
+    };
+    tick();
+    const id = window.setInterval(tick, 300);
+    return () => window.clearInterval(id);
+  }, [room?.roundDeadlineAt, room?.roundPhase]);
 
   const isHost = Boolean(room && anonId && room.hostAnonId === anonId);
   const myMember = room?.members.find((m) => m.anonId === anonId);
@@ -107,7 +145,7 @@ export function RoomLobbyDialog({
             onClick={() => void onCreateRoom()}
             className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#67e8f9] to-[#a5f3fc] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105 disabled:opacity-50"
           >
-            <RoomSoulsIcon size={20} />
+            <RoomSoulsIcon size={28} />
             <span>
               {roomLoading
                 ? locale === 'ru'
@@ -118,6 +156,22 @@ export function RoomLobbyDialog({
                   : 'CREATE ROOM'}
             </span>
           </button>
+
+          {onCreateStreamerRoom ? (
+            <button
+              type="button"
+              disabled={roomLoading}
+              onClick={() => void onCreateStreamerRoom()}
+              className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#fb4d58] to-[#f59e0b] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105 disabled:opacity-50"
+            >
+              <StreamerBroadcastIcon size={32} active />
+              <span>
+                {locale === 'ru'
+                  ? 'СТРИМЕР ПРОТИВ ЧАТА (LIVE)'
+                  : 'STREAMER VS CHAT (LIVE)'}
+              </span>
+            </button>
+          ) : null}
 
           <div className="relative flex items-center py-1">
             <div className="flex-grow border-t border-[#433470]/60" />
@@ -162,6 +216,253 @@ export function RoomLobbyDialog({
               {roomError}
             </div>
           ) : null}
+        </div>
+      ) : room.mode === 'streamer' ? (
+        <div className="space-y-4">
+          {(() => {
+            const origin = typeof window !== 'undefined' ? window.location.origin : '';
+            const viewerUrl = `${origin}/?room=${encodeURIComponent(room.code)}&case=${room.caseNumber}&lang=${room.locale}`;
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(viewerUrl)}`;
+            const curRound = room.currentRound ?? 1;
+            const phase = room.roundPhase ?? 'waiting';
+            const traps = room.streamerChatTraps ?? [];
+
+            return (
+              <>
+                <div className="flex justify-center">
+                  <StreamerOverlayBannerSvg
+                    active={phase === 'collecting'}
+                    className="h-auto w-full max-w-[380px]"
+                  />
+                </div>
+                <div className="cel-subcard flex flex-col gap-3 rounded-xl p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="font-mono-tech flex items-center gap-2 text-[10px] font-bold tracking-[0.12em] text-[#fb4d58] uppercase">
+                      <StreamerBroadcastIcon size={26} active={phase === 'collecting'} />
+                      <span>{locale === 'ru' ? 'СТРИМЕР ПРОТИВ ЧАТА' : 'STREAMER VS CHAT'} · #{room.code}</span>
+                    </div>
+                    <div className="mt-1 text-xs text-[#c2b8de]">
+                      {locale === 'ru'
+                        ? `Испытание ${curRound}/7 · Ответов чата: ${room.streamerTotalChatVotes ?? 0}`
+                        : `Trial ${curRound}/7 · Chat votes: ${room.streamerTotalChatVotes ?? 0}`}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInvite()}
+                      className="pg-trigger font-mono-tech mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#433470] bg-[#1b1433] px-2.5 py-1.5 text-[11px] font-bold text-[#67e8f9] hover:border-[#67e8f9]"
+                    >
+                      {copiedInvite ? <ActionCheckIcon size={22} /> : <ActionCopyIcon size={22} />}
+                      <span>{copiedInvite ? (locale === 'ru' ? 'Скопировано' : 'Copied') : (locale === 'ru' ? 'Ссылка для чата' : 'Chat Link')}</span>
+                    </button>
+                  </div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={qrUrl}
+                    alt="QR"
+                    className="h-24 w-24 shrink-0 rounded-lg border-2 border-[#433470] bg-white p-1"
+                  />
+                </div>
+
+                {room.currentQuestion ? (
+                  <div className="cel-subcard rounded-xl border border-[#fcd34d]/40 p-3.5">
+                    <div className="font-mono-tech text-[10px] tracking-[0.14em] text-[#fcd34d] uppercase">
+                      {locale === 'ru' ? `ВОПРОС #${curRound}` : `TRIAL #${curRound}`} · {room.currentQuestion.categoryType}
+                    </div>
+                    <div className="mt-1 text-base font-bold text-[#fdf8ef]">
+                      {room.currentQuestion.prompt}
+                    </div>
+                  </div>
+                ) : null}
+
+                {phase === 'collecting' ? (
+                  <div className="rounded-xl border-2 border-[#fb4d58] bg-[#361529]/80 p-3 text-center">
+                    <div className="font-mono-tech text-xs font-extrabold text-[#fb4d58] uppercase">
+                      {locale === 'ru'
+                        ? `⏳ ЧАТ ФОРМИРУЕТ ЛОВУШКИ · ${secLeft}с`
+                        : `⏳ CHAT FORMING TRAPS · ${secLeft}s`}
+                    </div>
+                  </div>
+                ) : null}
+
+                {traps.length > 0 && (phase === 'streamer_turn' || phase === 'revealed' || isHost) ? (
+                  <div className="cel-subcard rounded-xl p-3">
+                    <div className="font-mono-tech mb-2 flex items-center gap-2 text-[10px] font-bold tracking-[0.12em] text-[#fb4d58] uppercase">
+                      <ChatTrapCageIcon size={26} active={phase === 'revealed' && Boolean(room.streamerVerdict?.hitTrap)} />
+                      <span>{locale === 'ru' ? 'ТОП-3 ЛОВУШКИ ЧАТА' : 'TOP-3 CHAT TRAPS'}</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {traps.map((t, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#fdf8ef]">
+                            #{idx + 1} {isHost && phase === 'collecting' ? '••••••' : t.label}
+                          </span>
+                          <span className="font-mono-tech text-[#fcd34d]">
+                            {Math.round(t.share * 100)}% ({t.count})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {phase === 'revealed' && room.streamerVerdict ? (
+                  <div
+                    className={`rounded-xl border-2 p-3.5 ${
+                      room.streamerVerdict.streamerWon
+                        ? 'border-[#fcd34d] bg-[#2a210d]/90 text-[#fef3c7]'
+                        : 'border-[#e13b45] bg-[#330d14]/90 text-[#fecdd3]'
+                    }`}
+                  >
+                    <div className="font-mono-tech text-xs font-extrabold uppercase">
+                      {room.streamerVerdict.streamerWon
+                        ? locale === 'ru'
+                          ? '👑 СТРИМЕР ПЕРЕИГРАЛ ЧАТ!'
+                          : '👑 STREAMER OUTSMARTED CHAT!'
+                        : locale === 'ru'
+                          ? '😈 ЧАТ ПОЙМАЛ СТРИМЕРА!'
+                          : '😈 CHAT TRAPPED THE STREAMER!'}
+                    </div>
+                    <div className="mt-1 text-xs">
+                      {locale === 'ru' ? 'Ответ стримера: ' : 'Streamer pick: '}
+                      <strong>{room.streamerVerdict.canonicalLabel ?? room.streamerVerdict.streamerInput}</strong>
+                      {room.streamerVerdict.hitTrap
+                        ? locale === 'ru'
+                          ? ' (попал в ловушку чата!)'
+                          : ' (hit a chat trap!)'
+                        : !room.streamerVerdict.valid
+                          ? locale === 'ru'
+                            ? ' (нет в словаре)'
+                            : ' (unrecognized)'
+                          : ''}
+                    </div>
+                  </div>
+                ) : null}
+
+                {isHost && onStreamerPhase ? (
+                  <div className="space-y-2">
+                    {phase === 'waiting' ? (
+                      <button
+                        type="button"
+                        disabled={roomLoading}
+                        onClick={() => void onStreamerPhase(curRound, 'collecting')}
+                        className="pg-trigger font-mono-tech w-full rounded-xl border-2 border-[#140c24] bg-[#fb4d58] px-4 py-3 text-xs font-extrabold text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24]"
+                      >
+                        {locale === 'ru'
+                          ? 'ОТКРЫТЬ 15с ОКНО ДЛЯ ЧАТА'
+                          : 'OPEN 15s CHAT WINDOW'}
+                      </button>
+                    ) : null}
+
+                    {phase === 'collecting' ? (
+                      <button
+                        type="button"
+                        disabled={roomLoading}
+                        onClick={() => void onStreamerPhase(curRound, 'streamer_turn')}
+                        className="pg-trigger font-mono-tech w-full rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-3 text-xs font-extrabold text-[#140c24] uppercase shadow-[0_3px_0_#140c24]"
+                      >
+                        {locale === 'ru'
+                          ? 'ЗАФИКСИРОВАТЬ ЛОВУШКИ И ОТВЕТИТЬ'
+                          : 'LOCK CHAT TRAPS & ANSWER'}
+                      </button>
+                    ) : null}
+
+                    {phase === 'streamer_turn' && onStreamerAnswer ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!streamerInput.trim() || roomLoading) return;
+                          const val = streamerInput.trim();
+                          setStreamerInput('');
+                          void onStreamerAnswer(val);
+                        }}
+                        className="flex gap-2"
+                      >
+                        <input
+                          type="text"
+                          value={streamerInput}
+                          onChange={(e) => setStreamerInput(e.target.value)}
+                          placeholder={
+                            locale === 'ru'
+                              ? 'Ваш редкий ответ (не из Топ-3)...'
+                              : 'Your rare answer (dodge Top-3)...'
+                          }
+                          className="min-w-0 flex-1 rounded-xl border-2 border-[#433470] bg-[#140c24] px-3 py-2.5 text-sm text-[#fdf8ef] focus:border-[#fcd34d] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={roomLoading || !streamerInput.trim()}
+                          className="pg-trigger font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-4 py-2.5 text-xs font-extrabold text-[#140c24] uppercase"
+                        >
+                          {locale === 'ru' ? 'ОТВЕТИТЬ' : 'SUBMIT'}
+                        </button>
+                      </form>
+                    ) : null}
+
+                    {phase === 'revealed' && curRound < 7 ? (
+                      <button
+                        type="button"
+                        disabled={roomLoading}
+                        onClick={() => void onStreamerPhase(curRound + 1, 'waiting')}
+                        className="pg-trigger font-mono-tech w-full rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-3 text-xs font-extrabold text-[#140c24] uppercase shadow-[0_3px_0_#140c24]"
+                      >
+                        {locale === 'ru'
+                          ? `СЛЕДУЮЩИЙ РАУНД (${curRound + 1}/7)`
+                          : `NEXT TRIAL (${curRound + 1}/7)`}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {!isHost && phase === 'collecting' && onStreamerVote ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!chatInput.trim() || roomLoading) return;
+                      const val = chatInput.trim();
+                      setChatInput('');
+                      setVoteSentRound(curRound);
+                      void onStreamerVote(val);
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder={
+                        locale === 'ru'
+                          ? 'Вкинуть ответ в ловушку чата...'
+                          : 'Drop an answer into chat trap...'
+                      }
+                      className="min-w-0 flex-1 rounded-xl border-2 border-[#433470] bg-[#140c24] px-3 py-2.5 text-sm text-[#fdf8ef] focus:border-[#fb4d58] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={roomLoading || !chatInput.trim()}
+                      className="pg-trigger font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#fb4d58] px-4 py-2.5 text-xs font-extrabold text-[#fdf8ef] uppercase"
+                    >
+                      {voteSentRound === curRound
+                        ? locale === 'ru'
+                          ? 'ОБНОВИТЬ'
+                          : 'UPDATE'
+                        : locale === 'ru'
+                          ? 'ВКИНУТЬ'
+                          : 'SEND'}
+                    </button>
+                  </form>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={onLeaveRoom}
+                  className="pg-trigger tap-target font-mono-tech inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#433470] bg-[#1b1433] px-3 py-2 text-xs font-bold text-[#c2b8de] uppercase hover:border-[#fb4d58] hover:text-[#fb4d58]"
+                >
+                  <RoomLeaveIcon size={22} />
+                  <span>{locale === 'ru' ? 'Выйти' : 'Leave'}</span>
+                </button>
+              </>
+            );
+          })()}
         </div>
       ) : (
         <div className="space-y-4">

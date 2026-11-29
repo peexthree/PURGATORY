@@ -6,6 +6,8 @@ import type {
   AccountProfileSummary,
   AgentRank,
   DailySet,
+  EarnedTitleRecord,
+  GhostDuelRecord,
   GlobalDailyStats,
   InterceptHint,
   Locale,
@@ -13,6 +15,7 @@ import type {
   RoomState,
   RoundAftermath,
   RoundSubmission,
+  StreamerRoundPhase,
 } from '@/db/types';
 import { UI_COPY } from '@/lib/i18n';
 import type { FuzzySuggestion } from '@/lib/matching';
@@ -43,20 +46,26 @@ import { GlobalInsightsDashboard } from './GlobalInsightsDashboard';
 import { InterrogationConsole } from './InterrogationConsole';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import { PurgatoryRealmBar } from './PurgatoryRealmBar';
-import { RoomLobbyDialog } from './RoomLobbyDialog';
+import { RoomLobbyDialog, type StreamerRoomState } from './RoomLobbyDialog';
 import { TIER_STYLES, TierIcon } from './TierBadge';
 import {
   BookOfFatesIcon,
   BrandScalesIcon,
+  GhostDuelCrestSvg,
+  GhostDuelSwordsIcon,
   OracleStatsIcon,
+  ProphetOracleIcon,
   ReliquaryChestIcon,
   RoomSoulsIcon,
   ScrollGuideIcon,
+  SecretKeeperKeyIcon,
   SoundOffIcon,
   SoundOnIcon,
   SoulKeyGoogleIcon,
   StreakFlameIcon,
   TacticWingsX2Icon,
+  TitleRibbonProphetSvg,
+  TitleRibbonSecretKeeperSvg,
 } from './icons';
 
 interface DailyQuestionDto {
@@ -127,6 +136,14 @@ export function RedactedGame() {
   const [profileSaved, setProfileSaved] = useState(false);
   const [duelTarget, setDuelTarget] = useState<number | null>(null);
   const [duelPattern, setDuelPattern] = useState<string | null>(null);
+  const [ghostDuel, setGhostDuel] = useState<GhostDuelRecord | null>(null);
+  const [earnedTitles, setEarnedTitles] = useState<EarnedTitleRecord[]>([]);
+  const [newlyAwardedTitles, setNewlyAwardedTitles] = useState<EarnedTitleRecord[]>([]);
+  const [appealLoading, setAppealLoading] = useState(false);
+  const [appealVerdict, setAppealVerdict] = useState<{
+    granted: boolean;
+    judgeComment: string;
+  } | null>(null);
   const [challengerName, setChallengerName] = useState<string | null>(null);
   const [bargainLoading, setBargainLoading] = useState(false);
   const [blitzRoundsUsed, setBlitzRoundsUsed] = useState(0);
@@ -168,7 +185,7 @@ export function RedactedGame() {
   const [dailyCountdown, setDailyCountdown] = useState('00:00:00');
   const [statsTab, setStatsTab] = useState<'leaderboard' | 'stats'>('leaderboard');
   const [roomOpen, setRoomOpen] = useState(false);
-  const [activeRoom, setActiveRoom] = useState<RoomState | null>(null);
+  const [activeRoom, setActiveRoom] = useState<StreamerRoomState | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [roomLoading, setRoomLoading] = useState(false);
   const pendingRoomCodeRef = useRef<string | null>(null);
@@ -183,6 +200,22 @@ export function RedactedGame() {
     const langParam = params.get('lang');
     const challengerParam = params.get('challenger');
     const roomParam = params.get('room');
+    const ghostParam = params.get('ghost');
+
+    if (ghostParam) {
+      const cleanGhost = ghostParam.trim().toUpperCase().slice(0, 16);
+      void fetch(`/api/duels?id=${encodeURIComponent(cleanGhost)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((gd: GhostDuelRecord | null) => {
+          if (gd) {
+            setGhostDuel(gd);
+            setDuelTarget(gd.totalGrace);
+            setChallengerName(gd.creatorName);
+            setInTrial(true);
+          }
+        })
+        .catch(() => {});
+    }
 
     if (roomParam) {
       pendingRoomCodeRef.current = roomParam.trim().toUpperCase().slice(0, 12);
@@ -393,7 +426,7 @@ export function RedactedGame() {
         setRoomError(locale === 'ru' ? 'Не удалось создать комнату' : 'Failed to create room');
         return;
       }
-      const room = (await res.json()) as RoomState;
+      const room = (await res.json()) as StreamerRoomState;
       prevRoomStatusRef.current = room.status;
       setActiveRoom(room);
     } catch {
@@ -402,6 +435,117 @@ export function RedactedGame() {
       setRoomLoading(false);
     }
   }, [profile?.anonId, data?.dailySet, locale, accountProfile?.displayName, authUser?.displayName, authUser?.avatarUrl]);
+
+  const handleCreateStreamerRoom = useCallback(async () => {
+    if (!profile?.anonId || !data?.dailySet) return;
+    setRoomLoading(true);
+    setRoomError(null);
+    try {
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_streamer',
+          anonId: profile.anonId,
+          setId: data.dailySet.id,
+          caseNumber: data.dailySet.caseNumber,
+          locale,
+          displayName: accountProfile?.displayName || authUser?.displayName || '',
+          avatarUrl: authUser?.avatarUrl ?? null,
+        }),
+      });
+      if (!res.ok) {
+        setRoomError(locale === 'ru' ? 'Не удалось создать лайв-комнату' : 'Failed to create live room');
+        return;
+      }
+      const room = (await res.json()) as StreamerRoomState;
+      setActiveRoom(room);
+    } catch {
+      setRoomError(locale === 'ru' ? 'Ошибка сети' : 'Network error');
+    } finally {
+      setRoomLoading(false);
+    }
+  }, [profile?.anonId, data?.dailySet, locale, accountProfile?.displayName, authUser?.displayName, authUser?.avatarUrl]);
+
+  const handleStreamerPhase = useCallback(
+    async (roundIndex: number, phase: StreamerRoundPhase) => {
+      if (!profile?.anonId || !activeRoom) return;
+      setRoomLoading(true);
+      try {
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'streamer_phase',
+            code: activeRoom.code,
+            anonId: profile.anonId,
+            roundIndex,
+            phase,
+          }),
+        });
+        if (res.ok) {
+          const updated = (await res.json()) as StreamerRoomState;
+          setActiveRoom(updated);
+        }
+      } finally {
+        setRoomLoading(false);
+      }
+    },
+    [profile?.anonId, activeRoom],
+  );
+
+  const handleStreamerVote = useCallback(
+    async (rawInput: string) => {
+      if (!profile?.anonId || !activeRoom) return;
+      setRoomLoading(true);
+      try {
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'streamer_vote',
+            code: activeRoom.code,
+            anonId: profile.anonId,
+            displayName: accountProfile?.displayName || authUser?.displayName || '',
+            rawInput,
+          }),
+        });
+        if (res.ok) {
+          const updated = (await res.json()) as StreamerRoomState;
+          setActiveRoom(updated);
+        }
+      } finally {
+        setRoomLoading(false);
+      }
+    },
+    [profile?.anonId, activeRoom, accountProfile?.displayName, authUser?.displayName],
+  );
+
+  const handleStreamerAnswer = useCallback(
+    async (rawInput: string) => {
+      if (!profile?.anonId || !activeRoom) return;
+      setRoomLoading(true);
+      try {
+        const res = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'streamer_answer',
+            code: activeRoom.code,
+            anonId: profile.anonId,
+            rawInput,
+          }),
+        });
+        if (res.ok) {
+          const updated = (await res.json()) as StreamerRoomState;
+          setActiveRoom(updated);
+        }
+      } finally {
+        setRoomLoading(false);
+      }
+    },
+    [profile?.anonId, activeRoom],
+  );
 
   const handleJoinRoom = useCallback(
     async (code: string) => {
@@ -510,9 +654,13 @@ export function RedactedGame() {
       try {
         const res = await fetch(`/api/rooms?code=${encodeURIComponent(activeRoom.code)}`);
         if (!res.ok || cancelled) return;
-        const next = (await res.json()) as RoomState;
+        const next = (await res.json()) as StreamerRoomState;
         if (cancelled) return;
-        if (prevRoomStatusRef.current === 'waiting' && next.status === 'started') {
+        if (
+          prevRoomStatusRef.current === 'waiting' &&
+          next.status === 'started' &&
+          next.mode !== 'streamer'
+        ) {
           setSelectedCaseNumber(next.caseNumber);
           setRoomOpen(false);
           setInTrial(true);
@@ -636,6 +784,68 @@ export function RedactedGame() {
       setActionError('Network error during bargain');
     } finally {
       setBargainLoading(false);
+    }
+  };
+
+  const handleAppeal = async (roundIndex: number) => {
+    if (!profile || !data || appealLoading) return;
+    setAppealLoading(true);
+    setActionError(null);
+    try {
+      const res = await fetch('/api/appeal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: profile.anonId,
+          sessionId: data.session.id,
+          roundIndex,
+          locale,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error ?? 'Appeal failed');
+        return;
+      }
+      setAppealVerdict({
+        granted: Boolean(json.granted),
+        judgeComment: String(json.judgeComment ?? ''),
+      });
+      if (json.granted) {
+        soundFx.stamp(muted, 'GHOST');
+      } else {
+        soundFx.stamp(muted, 'BURNED');
+      }
+      setPendingAftermath((prev) =>
+        prev
+          ? {
+              ...prev,
+              submission: json.submission,
+            }
+          : prev,
+      );
+      setData((prev) => {
+        if (!prev) return prev;
+        const nextSubs = prev.submissions.map((s) =>
+          s.roundIndex === roundIndex ? json.submission : s,
+        );
+        const prevAft = prev.aftermathByRound[roundIndex];
+        return {
+          ...prev,
+          session: json.session,
+          submissions: nextSubs,
+          aftermathByRound: prevAft
+            ? {
+                ...prev.aftermathByRound,
+                [roundIndex]: { ...prevAft, submission: json.submission },
+              }
+            : prev.aftermathByRound,
+        };
+      });
+    } catch {
+      setActionError('Network error during appeal');
+    } finally {
+      setAppealLoading(false);
     }
   };
 
@@ -904,6 +1114,40 @@ export function RedactedGame() {
 
   const currentRoundIndex = data ? Math.min(7, data.submissions.length + 1) : 1;
   const isCompleted = Boolean(data && data.submissions.length >= 7 && !pendingAftermath);
+
+  useEffect(() => {
+    if (!profile?.anonId) return;
+    void fetch(`/api/titles?anonId=${encodeURIComponent(profile.anonId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: { titles?: EarnedTitleRecord[] } | null) => {
+        if (res?.titles) setEarnedTitles(res.titles);
+      })
+      .catch(() => {});
+  }, [profile?.anonId]);
+
+  useEffect(() => {
+    if (!isCompleted || !profile?.anonId) return;
+    void fetch('/api/titles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anonId: profile.anonId }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: { newlyAwarded?: EarnedTitleRecord[]; allTitles?: EarnedTitleRecord[] } | null) => {
+        if (res?.newlyAwarded) setNewlyAwardedTitles(res.newlyAwarded);
+        if (res?.allTitles) setEarnedTitles(res.allTitles);
+      })
+      .catch(() => {});
+
+    if (ghostDuel?.id) {
+      void fetch(`/api/duels?id=${encodeURIComponent(ghostDuel.id)}&reveal=1`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((gd: GhostDuelRecord | null) => {
+          if (gd) setGhostDuel(gd);
+        })
+        .catch(() => {});
+    }
+  }, [isCompleted, profile?.anonId, ghostDuel?.id]);
   const currentQuestion = data?.questions.find(
     (q) => q.roundIndex === currentRoundIndex,
   );
@@ -1648,8 +1892,10 @@ export function RedactedGame() {
             </div>
 
             {duelTarget !== null && !isCompleted ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#140c24] bg-[#162942]/85 px-3.5 py-2 text-xs text-[#67e8f9] shadow-[0_3px_0_#140c24] backdrop-blur-sm">
-                <span className="font-mono-tech font-extrabold tracking-[0.1em] uppercase">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#140c24] bg-[#162942]/85 px-3.5 py-2 text-xs text-[#67e8f9] shadow-[0_3px_0_#140c24] backdrop-blur-sm">
+                <span className="font-mono-tech inline-flex items-center gap-2 font-extrabold tracking-[0.1em] uppercase">
+                  <GhostDuelCrestSvg className="h-9 w-auto shrink-0" />
+                  <GhostDuelSwordsIcon size={28} active />
                   {challengerName
                     ? locale === 'ru'
                       ? `ВЫЗОВ ОТ ${challengerName} · ПОБЕДИТЬ ${duelTarget.toLocaleString()}`
@@ -1670,6 +1916,7 @@ export function RedactedGame() {
                   ? pendingAftermath.submission.roundIndex
                   : currentRoundIndex
               }
+              ghostDuel={ghostDuel}
               copy={copy}
             />
 
@@ -1688,12 +1935,20 @@ export function RedactedGame() {
                 onAcceptReplayBargain={() =>
                   handleAcceptBargain('replay', pendingAftermath.submission.roundIndex)
                 }
+                appealAvailable={
+                  data.session.appealUsedRound === null ||
+                  data.session.appealUsedRound === undefined
+                }
+                appealLoading={appealLoading}
+                appealVerdict={appealVerdict}
+                onAppeal={() => handleAppeal(pendingAftermath.submission.roundIndex)}
                 onWeighingDone={(af, q) =>
                   setAftermathVerdict({ aftermath: af, quip: q })
                 }
                 onContinue={() => {
                   soundFx.click(muted);
                   setAftermathVerdict(null);
+                  setAppealVerdict(null);
                   setPendingAftermath(null);
                 }}
                 copy={copy}
@@ -1712,6 +1967,8 @@ export function RedactedGame() {
                 nextResetUtc={data.nextResetUtc}
                 duelTarget={duelTarget}
                 duelPattern={duelPattern}
+                ghostDuel={ghostDuel}
+                newlyAwardedTitles={newlyAwardedTitles}
                 challengerName={accountProfile?.displayName || authUser?.displayName || null}
                 blitzCompleted={blitzRoundsUsed >= 7}
                 onOpenArchive={() => setArchiveOpen(true)}
@@ -1993,8 +2250,8 @@ export function RedactedGame() {
 
           {/* Reliquary of Rare Answers */}
           <div className="cel-subcard rounded-xl p-3">
-            <div className="font-mono-tech flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
-              <ReliquaryChestIcon size={18} />
+            <div className="font-mono-tech flex items-center gap-2 text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
+              <ReliquaryChestIcon size={26} />
               <span>
                 {locale === 'ru'
                   ? 'РЕЛИКВАРИЙ РЕДКИХ ОТВЕТОВ (ТОП-10)'
@@ -2024,6 +2281,42 @@ export function RedactedGame() {
                 ))}
               </div>
             )}
+            {earnedTitles.length > 0 ? (
+              <div className="mt-3 border-t border-[#433470]/50 pt-2.5">
+                <div className="font-mono-tech mb-1.5 text-[10px] font-bold tracking-[0.1em] text-[#fcd34d] uppercase">
+                  {locale === 'ru' ? 'ТИТУЛЫ ЖИВОЙ ТОЛПЫ' : 'LIVE CROWD TITLES'}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {earnedTitles.map((t) => (
+                    <div
+                      key={t.id}
+                      className="font-mono-tech inline-flex items-center gap-1.5 rounded-lg border border-[#fcd34d]/60 bg-[#2b2109] px-2.5 py-1 text-[10px] font-bold text-[#fcd34d]"
+                    >
+                      {t.titleId === 'secret_keeper' ? (
+                        <TitleRibbonSecretKeeperSvg active className="h-7 w-auto shrink-0" />
+                      ) : (
+                        <TitleRibbonProphetSvg active className="h-7 w-auto shrink-0" />
+                      )}
+                      {t.titleId === 'secret_keeper' ? (
+                        <SecretKeeperKeyIcon size={24} active />
+                      ) : (
+                        <ProphetOracleIcon size={24} active />
+                      )}
+                      <span>
+                        {t.titleId === 'secret_keeper'
+                          ? locale === 'ru'
+                            ? 'Хранитель Тайны'
+                            : 'Secret Keeper'
+                          : locale === 'ru'
+                            ? 'Пророк'
+                            : 'Prophet'}
+                      </span>
+                      <span className="text-[#c2b8de]">({t.wordLabel})</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {/* Light & Abyss Achievements + Endless Record */}
@@ -2371,6 +2664,10 @@ export function RedactedGame() {
         locale={locale}
         caseNumber={data?.dailySet.caseNumber ?? 1}
         onCreateRoom={handleCreateRoom}
+        onCreateStreamerRoom={handleCreateStreamerRoom}
+        onStreamerPhase={handleStreamerPhase}
+        onStreamerVote={handleStreamerVote}
+        onStreamerAnswer={handleStreamerAnswer}
         onJoinRoom={handleJoinRoom}
         onToggleReady={handleToggleReady}
         onStartRoom={handleStartRoom}

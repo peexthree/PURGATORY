@@ -562,3 +562,211 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('buildVerdictSummary generates spoiler-free emoji trail, rarest %, and drama line', async () => {
+  const { buildVerdictSummary, computeSoulPosPct } = await import('../src/lib/engine');
+
+  assert.equal(computeSoulPosPct(0, 0), 50);
+  assert.ok(computeSoulPosPct(8000, 10) > 80);
+
+  const summary = buildVerdictSummary({
+    submissions: [
+      { roundIndex: 1, tier: 'COVERT', overdriveUsed: false, effectivePopularity: 0.08, canonicalLabel: 'A' },
+      { roundIndex: 2, tier: 'SHADOW', overdriveUsed: false, effectivePopularity: 0.03, canonicalLabel: 'B' },
+      { roundIndex: 3, tier: 'GHOST', overdriveUsed: false, effectivePopularity: 0.003, canonicalLabel: 'C' },
+      { roundIndex: 4, tier: 'EXPOSED', overdriveUsed: false, effectivePopularity: 0.22, canonicalLabel: 'D' },
+      { roundIndex: 5, tier: 'BURNED', overdriveUsed: true, effectivePopularity: null, canonicalLabel: null },
+    ],
+    totalGrace: 6200,
+    threatLevel: 40,
+    locale: 'ru',
+  });
+
+  assert.equal(summary.emojiTrail, '☁️ 🕊️ 👑 🔥 ⚡');
+  assert.equal(summary.rarestPctStr, '0.3%');
+  assert.ok(summary.dramaLine.includes('5-м вопросе'));
+});
+
+test('Ghost Duel, Streamer vs Chat, High Court Appeal, and Dynamic Titles work end-to-end', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'redacted-top5-'));
+  const tmpDb = path.join(tmpDir, 'test.db');
+  const prevEnv = process.env.SQLITE_DB_PATH;
+  process.env.SQLITE_DB_PATH = tmpDb;
+
+  const { SqliteGameRepository } = await import('../src/db/sqlite-repository');
+  const { getGameRepository } = await import('../src/db');
+  const sharedRepo = getGameRepository() as InstanceType<typeof SqliteGameRepository>;
+  sharedRepo.close();
+
+  try {
+    await sharedRepo.ensureInitialized();
+    const { NextRequest } = await import('next/server');
+    const { GET: getDaily } = await import('../src/app/api/daily/route');
+    const { POST: postSubmit } = await import('../src/app/api/submit/route');
+    const { POST: postDuel, GET: getDuel } = await import('../src/app/api/duels/route');
+    const { POST: postRoom, GET: getRoom } = await import('../src/app/api/rooms/route');
+    const { POST: postAppeal } = await import('../src/app/api/appeal/route');
+    const { POST: postTitles } = await import('../src/app/api/titles/route');
+
+    const dailyRes = await getDaily(
+      new NextRequest('http://localhost:3000/api/daily?anonId=top5-tester-1&locale=en'),
+    );
+    const dailyJson = (await dailyRes.json()) as {
+      dailySet: { id: number; caseNumber: number };
+      session: { id: number };
+    };
+
+    // Submit round 1 unrecognized -> BURNED -> Appeal to High Court
+    const missRes = await postSubmit(
+      new NextRequest('http://localhost:3000/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: 'top5-tester-1',
+          sessionId: dailyJson.session.id,
+          roundIndex: 1,
+          locale: 'en',
+          rawInput: 'Andorra-Microstate',
+        }),
+      }),
+    );
+    assert.equal(missRes.status, 200);
+    const missJson = (await missRes.json()) as { aftermath: { submission: { tier: string } } };
+    assert.equal(missJson.aftermath.submission.tier, 'BURNED');
+
+    const appealRes = await postAppeal(
+      new NextRequest('http://localhost:3000/api/appeal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: 'top5-tester-1',
+          sessionId: dailyJson.session.id,
+          roundIndex: 1,
+          locale: 'en',
+        }),
+      }),
+    );
+    assert.equal(appealRes.status, 200);
+    const appealJson = (await appealRes.json()) as {
+      granted: boolean;
+      submission: { tier: string; finalStealth: number };
+    };
+    assert.equal(appealJson.granted, true);
+    assert.equal(appealJson.submission.tier, 'GHOST');
+    assert.equal(appealJson.submission.finalStealth, 1350);
+
+    // Second appeal in same session must be rejected (409)
+    const appeal2Res = await postAppeal(
+      new NextRequest('http://localhost:3000/api/appeal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: 'top5-tester-1',
+          sessionId: dailyJson.session.id,
+          roundIndex: 1,
+          locale: 'en',
+        }),
+      }),
+    );
+    assert.equal(appeal2Res.status, 409);
+
+    // Ghost Duel creation & zero-leakage GET
+    const duelRes = await postDuel(
+      new NextRequest('http://localhost:3000/api/duels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonId: 'top5-tester-1',
+          sessionId: dailyJson.session.id,
+          creatorName: 'SeraphTester',
+        }),
+      }),
+    );
+    assert.equal(duelRes.status, 200);
+    const duelJson = (await duelRes.json()) as { id: string };
+    assert.ok(duelJson.id.startsWith('G'));
+
+    const maskedGet = await getDuel(
+      new NextRequest(`http://localhost:3000/api/duels?id=${duelJson.id}`),
+    );
+    const maskedJson = (await maskedGet.json()) as { rounds: Array<{ wordLabel: string | null }> };
+    assert.equal(maskedJson.rounds[0].wordLabel, null);
+
+    const revealedGet = await getDuel(
+      new NextRequest(`http://localhost:3000/api/duels?id=${duelJson.id}&reveal=1`),
+    );
+    const revealedJson = (await revealedGet.json()) as { rounds: Array<{ wordLabel: string | null }> };
+    assert.ok(revealedJson.rounds[0].wordLabel !== null);
+
+    // Streamer vs Chat room flow
+    const sRoomRes = await postRoom(
+      new NextRequest('http://localhost:3000/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_streamer',
+          anonId: 'streamer-host-1',
+          setId: dailyJson.dailySet.id,
+          caseNumber: dailyJson.dailySet.caseNumber,
+          locale: 'en',
+          displayName: 'Streamer',
+        }),
+      }),
+    );
+    assert.equal(sRoomRes.status, 200);
+    const sRoom = (await sRoomRes.json()) as { code: string; mode: string };
+    assert.equal(sRoom.mode, 'streamer');
+
+    await postRoom(
+      new NextRequest('http://localhost:3000/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'streamer_phase',
+          code: sRoom.code,
+          anonId: 'streamer-host-1',
+          roundIndex: 1,
+          phase: 'collecting',
+        }),
+      }),
+    );
+
+    await postRoom(
+      new NextRequest('http://localhost:3000/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'streamer_vote',
+          code: sRoom.code,
+          anonId: 'viewer-1',
+          rawInput: 'Switzerland',
+        }),
+      }),
+    );
+
+    const roomCheck = await getRoom(
+      new NextRequest(`http://localhost:3000/api/rooms?code=${sRoom.code}`),
+    );
+    const roomCheckJson = (await roomCheck.json()) as {
+      streamerChatTraps: Array<{ label: string; count: number }>;
+      streamerTotalChatVotes: number;
+    };
+    assert.equal(roomCheckJson.streamerTotalChatVotes, 1);
+    assert.equal(roomCheckJson.streamerChatTraps.length, 1);
+
+    // Titles endpoint works cleanly
+    const titlesRes = await postTitles(
+      new NextRequest('http://localhost:3000/api/titles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ anonId: 'top5-tester-1' }),
+      }),
+    );
+    assert.equal(titlesRes.status, 200);
+  } finally {
+    sharedRepo.close();
+    if (prevEnv === undefined) delete process.env.SQLITE_DB_PATH;
+    else process.env.SQLITE_DB_PATH = prevEnv;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
