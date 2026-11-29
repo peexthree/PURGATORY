@@ -1,13 +1,7 @@
 "use client";
 
 import * as React from "react";
-
-export interface PurgatoryIconProps extends React.SVGProps<SVGSVGElement> {
-  size?: number | string;
-  active?: boolean;
-  armed?: boolean;
-  label?: string;
-}
+import type { PurgatoryIconProps } from "./PurgatoryIcons";
 
 function createPurgatoryAddonIcon(
   id: string,
