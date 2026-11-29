@@ -380,9 +380,6 @@ export async function judgeAppealWithGemini(params: {
     };
   }
 
-  const ai = getGeminiClient();
-  const model = getModelName();
-
   const existingList = params.existingCanonicals
     .slice(0, 20)
     .map((c) => `id=${c.id}: "${c.canonicalEn}" / "${c.canonicalRu}"`)
@@ -425,23 +422,7 @@ Rules for judgment:
     ],
   };
 
-  const interaction = await ai.interactions.create({
-    model,
-    input: prompt,
-    store: false,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema,
-    },
-  });
-
-  const rawText = interaction.output_text;
-  if (!rawText) {
-    throw new Error('Gemini returned empty output for appeal');
-  }
-
-  const parsed = JSON.parse(rawText) as Partial<AppealJudgment>;
+  const parsed = await generateStructuredJson<Partial<AppealJudgment>>(prompt, schema);
   const validIds = new Set(params.existingCanonicals.map((c) => c.id));
   const matchedId =
     typeof parsed.matchedCanonicalId === 'number' && validIds.has(parsed.matchedCanonicalId)
