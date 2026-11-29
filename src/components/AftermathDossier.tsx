@@ -168,7 +168,7 @@ export function AftermathDossier({
       onClick={() => {
         if (!weighingDone) skipWeighing();
       }}
-      className={`cel-card animate-panel-enter rounded-2xl p-4 sm:p-6 ${
+      className={`cel-card animate-panel-enter relative overflow-hidden rounded-2xl p-4 sm:p-6 ${
         !weighingDone ? 'cursor-pointer' : ''
       } ${
         weighingDone && submission.tier === 'BURNED'
@@ -178,6 +178,24 @@ export function AftermathDossier({
             : ''
       }`}
     >
+      {!weighingDone ? (
+        <>
+          <video
+            src="/video/sud.mp4"
+            autoPlay
+            loop
+            muted
+            playsInline
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#140c24]/60 via-[#1b1433]/55 to-[#140c24]/80"
+          />
+        </>
+      ) : null}
+      <div className="relative z-10">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#433470]/60 pb-4">
         <div className="min-w-0 flex-1">
           <div className="font-mono-tech text-[11px] tracking-[0.14em] text-[#c2b8de] uppercase">
@@ -560,6 +578,7 @@ export function AftermathDossier({
         </span>
         <ActionNextIcon size={28} className="shrink-0" />
       </motion.button>
+      </div>
     </section>
   );
 }
