@@ -1,3 +1,4 @@
+import { PostgresGameRepository } from './postgres-repository';
 import { SqliteGameRepository } from './sqlite-repository';
 import { SEED_DAILY_CASES } from './seed-data';
 import { normalizeText } from '../lib/matching';
@@ -28,6 +29,19 @@ async function main() {
         seenRu.add(nRu);
       }
     }
+  }
+
+  const pgUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (pgUrl) {
+    const repo = new PostgresGameRepository(pgUrl);
+    await repo.ensureInitialized();
+    const res = await repo.seedDatabase();
+    const sets = await repo.getAllPublishedSets();
+    await repo.close();
+    console.log(
+      `[SEED OK - POSTGRES] ${sets.length} daily cases ready (${res.insertedCases} newly inserted cases, ${res.insertedAnswers} newly inserted answers).`,
+    );
+    return;
   }
 
   const repo = new SqliteGameRepository();

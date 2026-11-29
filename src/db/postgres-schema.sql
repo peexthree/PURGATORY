@@ -43,7 +43,7 @@ CREATE INDEX IF NOT EXISTS idx_canonical_answers_question ON canonical_answers(q
 
 CREATE TABLE IF NOT EXISTS player_sessions (
   id SERIAL PRIMARY KEY,
-  anon_id UUID NOT NULL,
+  anon_id TEXT NOT NULL,
   set_id INTEGER NOT NULL REFERENCES daily_sets(id) ON DELETE CASCADE,
   locale TEXT NOT NULL CHECK (locale IN ('en', 'ru')),
   total_stealth INTEGER NOT NULL DEFAULT 0,
