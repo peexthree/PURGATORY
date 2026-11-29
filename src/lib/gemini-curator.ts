@@ -39,8 +39,8 @@ Requirements:
 - Exactly 7 rounds (roundIndex 1 through 7) sharing a cohesive, witty theme.
 - Every prompt, hint, canonical answer, and synonym must be provided in BOTH English (En) and Russian (Ru) naturally localized (not literal machine translation).
 - categoryType must be one of: "COUNTRIES", "ANIMALS", "MOVIES", "FOOD", "PROFESSIONS", "OBJECTS", "MYTHOLOGY", "SCIENCE", "BRANDS", "EVERYDAY".
-- Each round MUST have 16 to 22 canonical answers ranging from obvious crowd traps (prior 0.14–0.30) to medium picks (0.04–0.12) to clever rare gems (0.008–0.035).
-- Include 2–5 common synonyms/spellings in synonymsEn and synonymsRu for each answer.
+- Each round MUST have 12 to 15 canonical answers ranging from obvious crowd traps (prior 0.14–0.30) to medium picks (0.04–0.12) to clever rare gems (0.008–0.035).
+- Include 2–3 common synonyms/spellings in synonymsEn and synonymsRu for each answer.
 - Return ONLY valid JSON matching the schema.`;
 
   const schema = {
