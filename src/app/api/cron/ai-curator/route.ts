@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const force = req.nextUrl.searchParams.get('force') === '1';
   const repo = getGameRepository();
   const todayUtc = new Date().toISOString().slice(0, 10);
   const summary: {
@@ -38,19 +39,22 @@ export async function GET(req: NextRequest) {
     generatedDateUtc: string | null;
     curated: { synonymsAdded: number; answersCreated: number; rejected: number } | null;
     apiCallsUsed: number;
+    futureSetsCount: number;
     errors: string[];
   } = {
     generatedCase: null,
     generatedDateUtc: null,
     curated: null,
     apiCallsUsed: 0,
+    futureSetsCount: 0,
     errors: [],
   };
 
-  // 1. Pre-generate 1 future daily trial if fewer than 3 future days are buffered (1 API call)
+  // 1. Pre-generate 1 future daily trial if fewer than 3 future days are buffered (or force=1)
   try {
     const meta = await repo.getScheduleBufferMeta(todayUtc);
-    if (meta.futureSetsCount < 3) {
+    summary.futureSetsCount = meta.futureSetsCount;
+    if (force || meta.futureSetsCount < 3) {
       const generated = await generateNextDailySetWithGemini({
         caseNumber: meta.nextCaseNumber,
         dateUtc: meta.nextDateUtc,
@@ -60,6 +64,7 @@ export async function GET(req: NextRequest) {
       const created = await repo.createGeneratedDailySet(generated);
       summary.generatedCase = created.caseNumber;
       summary.generatedDateUtc = created.dateUtc;
+      summary.futureSetsCount += 1;
     }
   } catch (err) {
     summary.errors.push(
@@ -69,7 +74,7 @@ export async function GET(req: NextRequest) {
 
   // 2. Batch-curate up to 50 unmatched user inputs in 1 API call
   try {
-    const unmatched = await repo.getTopUnmatchedInputs(50, 2);
+    const unmatched = await repo.getTopUnmatchedInputs(50, force ? 1 : 2);
     if (unmatched.length > 0) {
       const actions = await curateUnmatchedWithGemini(unmatched);
       summary.apiCallsUsed += 1;
