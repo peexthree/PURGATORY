@@ -33,6 +33,7 @@ interface FinalDossierReportProps {
   agentRank: AgentRank;
   nextResetUtc: string;
   duelTarget?: number | null;
+  challengerName?: string | null;
   onOpenArchive: () => void;
   onReturnToDaily: () => void;
   copy: UiStrings;
@@ -67,6 +68,7 @@ export function FinalDossierReport({
   agentRank,
   nextResetUtc,
   duelTarget = null,
+  challengerName = null,
   onOpenArchive,
   onReturnToDaily,
   copy,
@@ -154,7 +156,10 @@ export function FinalDossierReport({
 
   const handleCopyChallenge = async () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const url = `${origin}/?case=${caseNumber}&duel=${session.totalStealth}&lang=${locale}`;
+    const challengerQs = challengerName
+      ? `&challenger=${encodeURIComponent(challengerName)}`
+      : '';
+    const url = `${origin}/?case=${caseNumber}&duel=${session.totalStealth}&lang=${locale}${challengerQs}`;
     await copyTextSafe(url);
     void fetch('/api/telemetry', {
       method: 'POST',

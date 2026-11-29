@@ -14,6 +14,11 @@ import { UI_COPY } from '@/lib/i18n';
 import type { FuzzySuggestion } from '@/lib/matching';
 import { soundFx } from '@/lib/sound';
 import {
+  getSupabaseBrowserClient,
+  signInWithGoogle,
+  signOutSupabase,
+} from '@/lib/supabase-client';
+import {
   loadLocalProfile,
   recordCompletedCase,
   saveLocalProfile,
@@ -90,6 +95,13 @@ export function RedactedGame() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [duelTarget, setDuelTarget] = useState<number | null>(null);
+  const [challengerName, setChallengerName] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<{
+    userId: string;
+    displayName: string;
+    avatarUrl: string | null;
+  } | null>(null);
+  const [authAvailable, setAuthAvailable] = useState(false);
   const [globalStats, setGlobalStats] = useState<{
     completedCount: number;
     avgGrace: number;
@@ -104,9 +116,13 @@ export function RedactedGame() {
     const caseParam = Number(params.get('case'));
     const duelParam = Number(params.get('duel'));
     const langParam = params.get('lang');
+    const challengerParam = params.get('challenger');
 
     if (Number.isInteger(caseParam) && caseParam > 0) {
       setSelectedCaseNumber(caseParam);
+    }
+    if (challengerParam) {
+      setChallengerName(challengerParam.slice(0, 40));
     }
     if (Number.isFinite(duelParam) && duelParam >= 0 && params.has('duel')) {
       setDuelTarget(Math.round(duelParam));
@@ -167,6 +183,59 @@ export function RedactedGame() {
     if (!profile) return;
     fetchCaseState(profile.anonId, profile.locale, selectedCaseNumber);
   }, [profile?.anonId, profile?.locale, selectedCaseNumber, fetchCaseState]);
+
+  // Optional Supabase Google OAuth session sync
+  useEffect(() => {
+    const client = getSupabaseBrowserClient();
+    if (!client) return;
+    setAuthAvailable(true);
+
+    const syncToken = async (accessToken: string | undefined) => {
+      if (!accessToken) {
+        setAuthUser(null);
+        return;
+      }
+      const currentProfile = loadLocalProfile();
+      try {
+        const res = await fetch('/api/auth/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessToken, anonId: currentProfile.anonId }),
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          userId: string;
+          displayName: string;
+          avatarUrl: string | null;
+          linkedAnonId: string;
+        };
+        setAuthUser({
+          userId: json.userId,
+          displayName: json.displayName,
+          avatarUrl: json.avatarUrl,
+        });
+        if (json.linkedAnonId && json.linkedAnonId !== currentProfile.anonId) {
+          const synced = { ...currentProfile, anonId: json.linkedAnonId };
+          saveLocalProfile(synced);
+          setProfile(synced);
+        }
+      } catch {
+        // Non-fatal
+      }
+    };
+
+    void client.auth.getSession().then(({ data }) => {
+      void syncToken(data.session?.access_token);
+    });
+
+    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+      void syncToken(session?.access_token);
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!statsOpen || !data?.dailySet.id) return;
@@ -509,9 +578,13 @@ export function RedactedGame() {
         ) : data ? (
           <>
             {duelTarget !== null && !isCompleted ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#140c24] bg-[#67e8f9]/18 px-3.5 py-2 text-xs text-[#67e8f9] shadow-[0_3px_0_#140c24]">
+              <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-[#140c24] bg-[#162942]/85 px-3.5 py-2 text-xs text-[#67e8f9] shadow-[0_3px_0_#140c24] backdrop-blur-sm">
                 <span className="font-mono-tech font-extrabold tracking-[0.1em] uppercase">
-                  {copy.duelBannerPrefix} {duelTarget.toLocaleString()}
+                  {challengerName
+                    ? locale === 'ru'
+                      ? `ВЫЗОВ ОТ ${challengerName} · ПОБЕДИТЬ ${duelTarget.toLocaleString()}`
+                      : `DUEL FROM ${challengerName} · BEAT ${duelTarget.toLocaleString()}`
+                    : `${copy.duelBannerPrefix} ${duelTarget.toLocaleString()}`}
                 </span>
                 <span className="font-mono-tech font-bold text-[#fdf8ef]">
                   #{String(data.dailySet.caseNumber).padStart(3, '0')}
@@ -555,6 +628,7 @@ export function RedactedGame() {
                 agentRank={data.agentRank}
                 nextResetUtc={data.nextResetUtc}
                 duelTarget={duelTarget}
+                challengerName={authUser?.displayName ?? null}
                 onOpenArchive={() => setArchiveOpen(true)}
                 onReturnToDaily={() => setSelectedCaseNumber(null)}
                 copy={copy}
@@ -615,6 +689,59 @@ export function RedactedGame() {
       >
         {profile ? (
           <div className="space-y-4">
+            {/* Optional Google OAuth Soul Binding */}
+            {authAvailable ? (
+              <div className="cel-subcard flex items-center justify-between gap-3 rounded-xl p-3">
+                {authUser ? (
+                  <>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {authUser.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={authUser.avatarUrl}
+                          alt=""
+                          className="h-9 w-9 shrink-0 rounded-full border-2 border-[#140c24]"
+                        />
+                      ) : null}
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-bold text-[#fdf8ef]">
+                          {authUser.displayName}
+                        </div>
+                        <div className="font-mono-tech text-[10px] text-[#a7f3d0] uppercase">
+                          {locale === 'ru'
+                            ? 'Душа привязана к Google'
+                            : 'Soul linked to Google'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void signOutSupabase();
+                        setAuthUser(null);
+                      }}
+                      className="font-mono-tech shrink-0 rounded-lg border-2 border-[#140c24] bg-[#241b44] px-2.5 py-1.5 text-[11px] font-bold text-[#c2b8de] uppercase hover:border-[#fb4d58] hover:text-[#fdf8ef]"
+                    >
+                      {locale === 'ru' ? 'Выйти' : 'Sign out'}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void signInWithGoogle()}
+                    className="font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fdf8ef] px-4 py-2.5 text-xs font-extrabold tracking-[0.06em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-white"
+                  >
+                    <span>G</span>
+                    <span>
+                      {locale === 'ru'
+                        ? 'Войти через Google (сохранить серию)'
+                        : 'Sign in with Google (Save Streak)'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-2 gap-2.5">
               <div className="cel-subcard rounded-xl p-3">
                 <div className="font-mono-tech text-[10px] tracking-[0.12em] text-[#c2b8de] uppercase">

@@ -109,3 +109,11 @@ CREATE TABLE IF NOT EXISTS funnel_events (
 
 CREATE INDEX IF NOT EXISTS idx_funnel_events_name
   ON funnel_events(event_name, case_number);
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  avatar_url TEXT NULL,
+  linked_anon_id TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

@@ -177,6 +177,14 @@ export class SqliteGameRepository implements GameRepository {
 
       CREATE INDEX IF NOT EXISTS idx_funnel_events_name
         ON funnel_events(event_name, case_number);
+
+      CREATE TABLE IF NOT EXISTS user_profiles (
+        user_id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        avatar_url TEXT NULL,
+        linked_anon_id TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
     `);
   }
 
@@ -721,6 +729,32 @@ export class SqliteGameRepository implements GameRepository {
       avgGrace: Number(row.avg_grace ?? 0),
       avgSin: Number(row.avg_sin ?? 0),
       topGrace: Number(row.top_grace ?? 0),
+    };
+  }
+
+  async syncUserProfile(params: {
+    userId: string;
+    displayName: string;
+    avatarUrl: string | null;
+    anonId: string;
+  }): Promise<{ linkedAnonId: string }> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.prepare(
+      `INSERT INTO user_profiles (user_id, display_name, avatar_url, linked_anon_id, updated_at)
+       VALUES (?, ?, ?, ?, datetime('now'))
+       ON CONFLICT(user_id) DO UPDATE SET
+         display_name = excluded.display_name,
+         avatar_url = excluded.avatar_url,
+         updated_at = datetime('now')`,
+    ).run(params.userId, params.displayName, params.avatarUrl, params.anonId);
+
+    const row = db
+      .prepare('SELECT linked_anon_id FROM user_profiles WHERE user_id = ?')
+      .get(params.userId) as { linked_anon_id: string } | undefined;
+
+    return {
+      linkedAnonId: row?.linked_anon_id ?? params.anonId,
     };
   }
 }

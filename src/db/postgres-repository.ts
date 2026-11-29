@@ -136,6 +136,14 @@ CREATE TABLE IF NOT EXISTS funnel_events (
 
 CREATE INDEX IF NOT EXISTS idx_funnel_events_name
   ON funnel_events(event_name, case_number);
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  avatar_url TEXT NULL,
+  linked_anon_id TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 export class PostgresGameRepository implements GameRepository {
@@ -713,6 +721,28 @@ export class PostgresGameRepository implements GameRepository {
       avgGrace: Number(row?.avg_grace ?? 0),
       avgSin: Number(row?.avg_sin ?? 0),
       topGrace: Number(row?.top_grace ?? 0),
+    };
+  }
+
+  async syncUserProfile(params: {
+    userId: string;
+    displayName: string;
+    avatarUrl: string | null;
+    anonId: string;
+  }): Promise<{ linkedAnonId: string }> {
+    await this.ensureInitialized();
+    const res = await this.pool.query<{ linked_anon_id: string }>(
+      `INSERT INTO user_profiles (user_id, display_name, avatar_url, linked_anon_id, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         display_name = EXCLUDED.display_name,
+         avatar_url = EXCLUDED.avatar_url,
+         updated_at = NOW()
+       RETURNING linked_anon_id`,
+      [params.userId, params.displayName, params.avatarUrl, params.anonId],
+    );
+    return {
+      linkedAnonId: res.rows[0]?.linked_anon_id ?? params.anonId,
     };
   }
 }

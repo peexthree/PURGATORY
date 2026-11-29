@@ -161,6 +161,12 @@ export interface GameRepository {
     anonId?: string,
   ): Promise<void>;
   getGlobalDailyStats(setId: number, locale: Locale): Promise<GlobalDailyStats>;
+  syncUserProfile(params: {
+    userId: string;
+    displayName: string;
+    avatarUrl: string | null;
+    anonId: string;
+  }): Promise<{ linkedAnonId: string }>;
 }
 
 export interface GlobalDailyStats {
