@@ -191,10 +191,10 @@ export function AftermathDossier({
             <div
               className={`animate-stamp-in font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] xl:hidden ${style.border} ${style.bg} ${style.text}`}
             >
-              <TierIcon tier={submission.tier} size={30} />
+              <TierIcon tier={submission.tier} size={60} />
               <span>{copy.tierNames[submission.tier]}</span>
               {submission.overdriveUsed ? (
-                <TacticWingsX2Icon size={22} armed />
+                <TacticWingsX2Icon size={44} armed />
               ) : null}
             </div>
           ) : (
@@ -257,7 +257,7 @@ export function AftermathDossier({
             ) : null}
             {weighingDone && aftermath.redemptionBonus ? (
               <span className="inline-flex items-center gap-1.5 rounded bg-[#a7f3d0]/20 px-2 py-0.5 text-[10px] font-bold text-[#a7f3d0]">
-                <EndlessFlameIcon size={20} />
+                <EndlessFlameIcon size={40} />
                 <span>{locale === 'ru' ? 'Искупление -12%' : 'Redemption -12%'}</span>
               </span>
             ) : null}
@@ -275,8 +275,8 @@ export function AftermathDossier({
         <div className="cel-subcard rounded-xl p-3.5">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <div className="font-mono-tech flex items-center gap-2 text-[11px] font-bold tracking-[0.12em] text-[#c2b8de] uppercase">
-              <CrowdSinnersIcon size={34} />
-              <ChatTrapCageIcon size={28} active={topTraps.some((t) => t.answerId === submission.canonicalAnswerId)} />
+              <CrowdSinnersIcon size={68} />
+              <ChatTrapCageIcon size={56} active={topTraps.some((t) => t.answerId === submission.canonicalAnswerId)} />
               <span>{copy.crowdTrapsTitle}</span>
             </div>
             <span className="font-mono-tech text-[10px] text-[#c2b8de]/80">
@@ -343,7 +343,7 @@ export function AftermathDossier({
         <div className="flex flex-col justify-between rounded-xl border-2 border-[#fcd34d]/60 bg-[#2d2152] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_3px_0_#140c24]">
           <div>
             <div className="font-mono-tech flex items-center gap-2 text-[11px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
-              <RarePearlIcon size={28} />
+              <RarePearlIcon size={56} />
               <span>{copy.rarestGemTitle}</span>
             </div>
             {rarestGem ? (
@@ -378,7 +378,7 @@ export function AftermathDossier({
               className="h-16 w-16 shrink-0"
             />
             <AppealScrollSealIcon
-              size={44}
+              size={88}
               active={appealVerdict.granted}
               className="shrink-0"
             />
@@ -441,7 +441,7 @@ export function AftermathDossier({
               }}
               className="pg-trigger tap-target font-mono-tech inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-xs font-extrabold tracking-[0.06em] text-[#09090d] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff] disabled:opacity-50"
             >
-              <HighCourtGavelIcon size={24} active={appealLoading} />
+              <HighCourtGavelIcon size={48} active={appealLoading} />
               <span>
                 {appealLoading
                   ? locale === 'ru'
@@ -524,7 +524,7 @@ export function AftermathDossier({
               ? copy.viewFinalDossier
               : copy.nextCheckpoint}
         </span>
-        <ActionNextIcon size={28} />
+        <ActionNextIcon size={56} />
       </button>
     </section>
   );

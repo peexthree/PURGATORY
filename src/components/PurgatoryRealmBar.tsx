@@ -64,15 +64,15 @@ export function PurgatoryRealmBar({
       >
         <div className="font-mono-tech flex flex-wrap items-center gap-2.5 text-xs font-extrabold sm:gap-4 sm:text-sm">
           <span className="inline-flex items-center gap-1.5 text-[#fcd34d] tabular-nums">
-            <TierSeraphIcon size={24} />
+            <TierSeraphIcon size={48} />
             <span>{session.totalStealth.toLocaleString()}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[#fb4d58] tabular-nums">
-            <SinTridentIcon size={24} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={48} active={session.threatLevel >= 50} />
             <span>{session.threatLevel}%</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[#67e8f9] tabular-nums">
-            <StreakFlameIcon size={24} active={session.streakCount > 0} />
+            <StreakFlameIcon size={48} active={session.streakCount > 0} />
             <span>×{multiplier.toFixed(2).replace(/\.00$/, '.0')}</span>
           </span>
           <span className="text-[11px] font-bold text-[#c2b8de]">
@@ -80,7 +80,7 @@ export function PurgatoryRealmBar({
           </span>
           {ghostDuel ? (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-[#a78bfa]/50 bg-[#2d1e57] px-2 py-0.5 text-[10px] font-bold text-[#c4b5fd]">
-              <GhostSoulOrbIcon size={22} active />
+              <GhostSoulOrbIcon size={44} active />
               <span>{ghostDuel.creatorName}</span>
               {ghostStep ? ` (${ghostStep.graceAfter.toLocaleString()})` : ''}
             </span>
@@ -109,13 +109,13 @@ export function PurgatoryRealmBar({
       >
         <div className="mb-2 flex items-center justify-between text-[9px] font-bold tracking-[0.12em] uppercase sm:text-[10px]">
           <span className="font-mono-tech inline-flex items-center gap-1.5 text-[#fb4d58]">
-            <SinTridentIcon size={30} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={60} active={session.threatLevel >= 50} />
             <span>{copy.realmHell}</span>
           </span>
           <span className="font-mono-tech text-[#c2b8de]">{copy.realmMid}</span>
           <span className="font-mono-tech inline-flex items-center gap-1.5 text-[#fcd34d]">
             <span>{copy.realmHeaven}</span>
-            <TierSeraphIcon size={30} />
+            <TierSeraphIcon size={60} />
           </span>
         </div>
 
@@ -135,7 +135,7 @@ export function PurgatoryRealmBar({
             >
               <div className="flex flex-col items-center">
                 <GhostSoulOrbIcon
-                  size={44}
+                  size={88}
                   active
                   className="drop-shadow-[0_0_8px_rgba(167,139,250,0.9)]"
                 />
@@ -150,7 +150,7 @@ export function PurgatoryRealmBar({
             style={{ left: `${soulPosPct}%` }}
             title={`${Math.round(soulPosPct)}%`}
           >
-            <SoulOrbIcon size={48} className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
+            <SoulOrbIcon size={96} className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
           </div>
         </div>
       </div>
@@ -169,7 +169,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.stealthLabel}
             </span>
-            <TierSeraphIcon size={30} />
+            <TierSeraphIcon size={60} />
           </div>
           <div className="font-mono-tech mt-0.5 text-sm font-extrabold text-[#fcd34d] tabular-nums sm:text-2xl">
             {session.totalStealth.toLocaleString()}
@@ -188,7 +188,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.threatLabel}
             </span>
-            <SinTridentIcon size={30} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={60} active={session.threatLevel >= 50} />
           </div>
           <div className="font-mono-tech mt-0.5 flex items-baseline gap-1.5 text-sm font-extrabold text-[#fdf8ef] tabular-nums sm:text-2xl">
             <span>{session.threatLevel}%</span>
@@ -207,7 +207,7 @@ export function PurgatoryRealmBar({
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.chainLabel}
             </span>
-            <StreakFlameIcon size={26} active={session.streakCount > 0} />
+            <StreakFlameIcon size={52} active={session.streakCount > 0} />
           </div>
           <div className="font-mono-tech flex items-baseline gap-1 text-sm font-extrabold text-[#67e8f9] sm:mt-0.5 sm:text-2xl">
             <span>×{multiplier.toFixed(2).replace(/\.00$/, '.0')}</span>
@@ -235,13 +235,13 @@ export function PurgatoryRealmBar({
                 title={`#${slot}: ${copy.tierNames[sub.tier]}`}
                 className={`relative flex h-9 items-center justify-center gap-0.5 rounded-lg border-2 sm:h-12 sm:gap-1 ${style.border} ${style.bg} ${style.text}`}
               >
-                <TierIcon tier={sub.tier} size={32} />
+                <TierIcon tier={sub.tier} size={64} />
                 {sub.overdriveUsed ? (
-                  <TacticWingsX2Icon size={20} armed />
+                  <TacticWingsX2Icon size={40} armed />
                 ) : null}
                 {session.interceptUsedRound === slot ? (
                   <TacticProphetEyeIcon
-                    size={18}
+                    size={36}
                     active
                     className="absolute -top-1.5 -right-1"
                   />

@@ -309,7 +309,7 @@ export function FinalDossierReport({
           <div
             className={`pg-trigger animate-stamp-in font-mono-tech inline-flex items-center gap-2 rounded-xl border-2 px-3.5 py-2 text-sm font-extrabold tracking-[0.14em] uppercase shadow-[0_3px_0_#140c24] ${RANK_STYLE[agentRank]}`}
           >
-            <VerdictCrownIcon size={32} />
+            <VerdictCrownIcon size={64} />
             <span>
               {copy.topPercentPrefix} {percentile}%
             </span>
@@ -462,9 +462,9 @@ export function FinalDossierReport({
               >
                 <div className="flex items-center gap-3">
                   {t.titleId === 'secret_keeper' ? (
-                    <SecretKeeperKeyIcon size={40} active className="shrink-0" />
+                    <SecretKeeperKeyIcon size={80} active className="shrink-0" />
                   ) : (
-                    <ProphetOracleIcon size={40} active className="shrink-0" />
+                    <ProphetOracleIcon size={80} active className="shrink-0" />
                   )}
                   <div className="min-w-0">
                     <div className="font-mono-tech text-[11px] font-extrabold tracking-[0.1em] text-[#fcd34d] uppercase">
@@ -547,9 +547,9 @@ export function FinalDossierReport({
             className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#67e8f9] to-[#a5f3fc] px-5 py-3.5 text-sm font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105"
           >
             {challengeCopied ? (
-              <ActionCheckIcon size={32} />
+              <ActionCheckIcon size={64} />
             ) : (
-              <GhostDuelSwordsIcon size={34} active />
+              <GhostDuelSwordsIcon size={68} active />
             )}
             <span>
               {challengeCopied
@@ -566,7 +566,7 @@ export function FinalDossierReport({
               onClick={handleCopyShare}
               className="pg-trigger tap-target font-mono-tech flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-2.5 text-xs font-extrabold tracking-[0.09em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073]"
             >
-              {copied ? <ActionCheckIcon size={30} /> : <ActionCopyIcon size={30} />}
+              {copied ? <ActionCheckIcon size={60} /> : <ActionCopyIcon size={60} />}
               <span>{copied ? copy.copiedReport : copy.copyReport}</span>
             </button>
 
@@ -576,7 +576,7 @@ export function FinalDossierReport({
               aria-expanded={showOgPreview}
               className="pg-trigger tap-target font-mono-tech flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-4 py-2.5 text-xs font-bold tracking-[0.09em] text-[#fdf8ef] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356]"
             >
-              <ActionCardIcon size={30} />
+              <ActionCardIcon size={60} />
               <span>{copy.shareImageBtn}</span>
             </button>
           </div>
@@ -609,7 +609,7 @@ export function FinalDossierReport({
                   className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 text-xs font-bold text-[#f5c451] hover:underline"
                 >
                   <span>{locale === 'ru' ? 'Открыть' : 'Open'}</span>
-                  <ActionCardIcon size={14} />
+                  <ActionCardIcon size={28} />
                 </a>
               </div>
             </div>
@@ -619,7 +619,7 @@ export function FinalDossierReport({
         {/* Footer Countdown + Archive */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#2c2738] pt-4">
           <div className="flex items-center gap-2 text-xs text-[#9e97ad]">
-            <HourglassTrialIcon size={20} />
+            <HourglassTrialIcon size={40} />
             <span className="font-mono-tech tracking-[0.1em] uppercase">
               {copy.nextResetIn}:
             </span>
@@ -635,7 +635,7 @@ export function FinalDossierReport({
                 onClick={onReturnToDaily}
                 className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 rounded-md border border-[#f5c451]/60 bg-[#f5c451]/12 px-3 py-2 text-xs font-bold text-[#f5c451] uppercase transition-colors hover:bg-[#f5c451]/20"
               >
-                <ActionReturnIcon size={16} />
+                <ActionReturnIcon size={32} />
                 <span>{copy.returnToDaily}</span>
               </button>
             ) : null}
@@ -661,7 +661,7 @@ export function FinalDossierReport({
               onClick={onOpenArchive}
               className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 rounded-md border border-[#403952] bg-[#191722] px-3 py-2 text-xs font-bold text-[#f5f0e6] uppercase transition-colors hover:border-[#f5c451]"
             >
-              <BookOfFatesIcon size={18} />
+              <BookOfFatesIcon size={36} />
               <span>{copy.practiceCasesBtn}</span>
             </button>
           </div>
@@ -711,7 +711,7 @@ export function FinalDossierReport({
                       );
                       return gRound?.wordLabel ? (
                         <span className="font-mono-tech inline-flex items-center gap-1 rounded bg-[#2d1e57] px-1.5 py-0.5 text-[11px] text-[#c4b5fd]">
-                          <GhostSoulOrbIcon size={20} active />
+                          <GhostSoulOrbIcon size={40} active />
                           <span>{ghostDuel.creatorName}: {gRound.wordLabel}</span>
                         </span>
                       ) : null;
@@ -723,10 +723,10 @@ export function FinalDossierReport({
                   <span
                     className={`font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 px-2 py-1 text-[11px] font-bold ${style.border} ${style.bg} ${style.text}`}
                   >
-                    <TierIcon tier={sub.tier} size={32} />
+                    <TierIcon tier={sub.tier} size={64} />
                     <span>{copy.tierNames[sub.tier]}</span>
                     {sub.overdriveUsed ? (
-                      <TacticWingsX2Icon size={26} armed />
+                      <TacticWingsX2Icon size={52} armed />
                     ) : null}
                   </span>
                   <span className="font-mono-tech w-16 text-right text-sm font-bold text-[#fcd34d]">

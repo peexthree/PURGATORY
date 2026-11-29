@@ -193,7 +193,7 @@ export function InterrogationConsole({
               aria-expanded={showHint}
               className="pg-tip pg-trigger font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] bg-[#241b44] px-2 py-1 text-[11px] font-bold text-[#c2b8de] shadow-[0_2px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:text-[#fdf8ef] sm:px-2.5 sm:py-1.5 sm:text-xs"
             >
-              <ScrollGuideIcon size={24} />
+              <ScrollGuideIcon size={48} />
               <span className="hidden sm:inline">{copy.hintToggle}</span>
               <span className="sm:hidden">{locale === 'ru' ? 'Оракул' : 'Oracle'}</span>
             </button>
@@ -228,7 +228,7 @@ export function InterrogationConsole({
           className="animate-panel-enter mt-2 rounded-xl border-2 border-[#fcd34d]/65 bg-[#2a1f4a]/95 p-2.5 shadow-[0_3px_0_#140c24] sm:mt-4 sm:p-3.5"
         >
           <div className="mb-1.5 flex items-center gap-2">
-            <TacticProphetEyeIcon size={28} active />
+            <TacticProphetEyeIcon size={56} active />
             <span className="font-mono-tech text-[10px] font-bold tracking-[0.14em] text-[#fcd34d] uppercase">
               {copy.interceptBannerTitle}
             </span>
@@ -279,7 +279,7 @@ export function InterrogationConsole({
         >
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
             <TacticProphetEyeIcon
-              size={34}
+              size={68}
               active={Boolean(activeIntercept)}
               className="h-7 w-7 shrink-0 sm:h-9 sm:w-9"
             />
@@ -324,7 +324,7 @@ export function InterrogationConsole({
         >
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
             <TacticWingsX2Icon
-              size={34}
+              size={68}
               armed={overdriveArmed}
               active={overdriveArmed}
               className="h-7 w-7 shrink-0 sm:h-9 sm:w-9"
@@ -389,7 +389,7 @@ export function InterrogationConsole({
           className="animate-panel-enter mt-2.5 rounded-xl border-2 border-[#67e8f9]/70 bg-[#67e8f9]/12 p-3"
         >
           <div className="flex items-center gap-2 text-[#67e8f9]">
-            <TypoWhisperIcon size={30} className="shrink-0" />
+            <TypoWhisperIcon size={60} className="shrink-0" />
             <span className="font-mono-tech text-[11px] font-bold tracking-[0.08em] uppercase sm:text-xs">
               {copy.didYouMeanTitle}
             </span>
@@ -429,7 +429,7 @@ export function InterrogationConsole({
       <form onSubmit={handleSubmit} className="mt-2 sm:mt-5">
         {roundIndex === 1 ? (
           <p className="mb-2 flex items-center gap-2 rounded-lg border border-[#fcd34d]/35 bg-[#fcd34d]/10 px-2.5 py-1.5 text-[11px] text-[#fde68a] sm:text-xs">
-            <HintSparkIcon size={20} active className="shrink-0" />
+            <HintSparkIcon size={40} active className="shrink-0" />
             <span>
               {locale === 'ru'
                 ? 'Избегай банальностей: «Яблоко» даст гроши, а «Фейхоа» вознесёт в Рай.'
@@ -475,7 +475,7 @@ export function InterrogationConsole({
                 : 'bg-[#fdf8ef] text-[#140c24] hover:bg-white disabled:bg-[#fdf8ef]/35'
             } disabled:cursor-not-allowed`}
           >
-            <SubmitSealIcon size={28} />
+            <SubmitSealIcon size={56} />
             <span className="hidden sm:inline">
               {submitting ? copy.submittingBtn : copy.submitBtn}
             </span>

@@ -99,7 +99,7 @@ export function DossierDialog({
             aria-label={closeLabel}
             className="pg-trigger inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#403952] bg-[#121118] text-[#9e97ad] transition-colors hover:border-[#f5c451] hover:text-[#f5f0e6]"
           >
-            <ActionCloseIcon size={20} />
+            <ActionCloseIcon size={40} />
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>

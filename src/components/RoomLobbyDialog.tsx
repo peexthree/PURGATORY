@@ -145,7 +145,7 @@ export function RoomLobbyDialog({
             onClick={() => void onCreateRoom()}
             className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#67e8f9] to-[#a5f3fc] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105 disabled:opacity-50"
           >
-            <RoomSoulsIcon size={28} />
+            <RoomSoulsIcon size={56} />
             <span>
               {roomLoading
                 ? locale === 'ru'
@@ -164,7 +164,7 @@ export function RoomLobbyDialog({
               onClick={() => void onCreateStreamerRoom()}
               className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#fb4d58] to-[#f59e0b] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105 disabled:opacity-50"
             >
-              <StreamerBroadcastIcon size={32} active />
+              <StreamerBroadcastIcon size={64} active />
               <span>
                 {locale === 'ru'
                   ? 'СТРИМЕР ПРОТИВ ЧАТА (LIVE)'
@@ -238,7 +238,7 @@ export function RoomLobbyDialog({
                 <div className="cel-subcard flex flex-col gap-3 rounded-xl p-3.5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <div className="font-mono-tech flex items-center gap-2 text-[10px] font-bold tracking-[0.12em] text-[#fb4d58] uppercase">
-                      <StreamerBroadcastIcon size={26} active={phase === 'collecting'} />
+                      <StreamerBroadcastIcon size={52} active={phase === 'collecting'} />
                       <span>{locale === 'ru' ? 'СТРИМЕР ПРОТИВ ЧАТА' : 'STREAMER VS CHAT'} · #{room.code}</span>
                     </div>
                     <div className="mt-1 text-xs text-[#c2b8de]">
@@ -251,7 +251,7 @@ export function RoomLobbyDialog({
                       onClick={() => void handleCopyInvite()}
                       className="pg-trigger font-mono-tech mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#433470] bg-[#1b1433] px-2.5 py-1.5 text-[11px] font-bold text-[#67e8f9] hover:border-[#67e8f9]"
                     >
-                      {copiedInvite ? <ActionCheckIcon size={22} /> : <ActionCopyIcon size={22} />}
+                      {copiedInvite ? <ActionCheckIcon size={44} /> : <ActionCopyIcon size={44} />}
                       <span>{copiedInvite ? (locale === 'ru' ? 'Скопировано' : 'Copied') : (locale === 'ru' ? 'Ссылка для чата' : 'Chat Link')}</span>
                     </button>
                   </div>
@@ -287,7 +287,7 @@ export function RoomLobbyDialog({
                 {traps.length > 0 && (phase === 'streamer_turn' || phase === 'revealed' || isHost) ? (
                   <div className="cel-subcard rounded-xl p-3">
                     <div className="font-mono-tech mb-2 flex items-center gap-2 text-[10px] font-bold tracking-[0.12em] text-[#fb4d58] uppercase">
-                      <ChatTrapCageIcon size={26} active={phase === 'revealed' && Boolean(room.streamerVerdict?.hitTrap)} />
+                      <ChatTrapCageIcon size={52} active={phase === 'revealed' && Boolean(room.streamerVerdict?.hitTrap)} />
                       <span>{locale === 'ru' ? 'ТОП-3 ЛОВУШКИ ЧАТА' : 'TOP-3 CHAT TRAPS'}</span>
                     </div>
                     <div className="space-y-1.5">
@@ -457,7 +457,7 @@ export function RoomLobbyDialog({
                   onClick={onLeaveRoom}
                   className="pg-trigger tap-target font-mono-tech inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#433470] bg-[#1b1433] px-3 py-2 text-xs font-bold text-[#c2b8de] uppercase hover:border-[#fb4d58] hover:text-[#fb4d58]"
                 >
-                  <RoomLeaveIcon size={22} />
+                  <RoomLeaveIcon size={44} />
                   <span>{locale === 'ru' ? 'Выйти' : 'Leave'}</span>
                 </button>
               </>
@@ -498,9 +498,9 @@ export function RoomLobbyDialog({
               className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-3 py-2 text-xs font-bold text-[#fdf8ef] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9]"
             >
               {copiedInvite ? (
-                <ActionCheckIcon size={16} />
+                <ActionCheckIcon size={32} />
               ) : (
-                <ActionCopyIcon size={16} />
+                <ActionCopyIcon size={32} />
               )}
               <span>
                 {copiedInvite
@@ -534,7 +534,7 @@ export function RoomLobbyDialog({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#433470] bg-[#241b44] text-[11px] font-bold text-[#fcd34d]">
+                      <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#433470] bg-[#241b44] text-[11px] font-bold text-[#fcd34d]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={m.avatarUrl || '/art/avatar-default.png'}
@@ -548,7 +548,7 @@ export function RoomLobbyDialog({
                             {m.displayName}
                           </span>
                           {m.isHost ? (
-                            <VerdictCrownIcon size={16} className="shrink-0" />
+                            <VerdictCrownIcon size={32} className="shrink-0" />
                           ) : null}
                           {isMe ? (
                             <span className="font-mono-tech rounded bg-[#67e8f9]/20 px-1.5 py-0.5 text-[9px] font-bold text-[#67e8f9] uppercase">
@@ -609,7 +609,7 @@ export function RoomLobbyDialog({
                   onClick={() => void onStartRoom()}
                   className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073] disabled:opacity-50"
                 >
-                  <RoomStartIcon size={20} active />
+                  <RoomStartIcon size={40} active />
                   <span>
                     {locale === 'ru' ? 'НАЧАТЬ ИГРУ ДЛЯ ВСЕХ' : 'START GAME FOR ALL'}
                   </span>
@@ -625,7 +625,7 @@ export function RoomLobbyDialog({
                       : 'bg-[#241b44] text-[#fdf8ef] hover:border-[#a7f3d0]'
                   }`}
                 >
-                  <ActionCheckIcon size={18} />
+                  <ActionCheckIcon size={36} />
                   <span>
                     {myMember?.isReady
                       ? locale === 'ru'
@@ -652,7 +652,7 @@ export function RoomLobbyDialog({
               onClick={onLeaveRoom}
               className="pg-trigger font-mono-tech flex w-full items-center justify-center gap-1.5 py-1.5 text-[11px] text-[#c2b8de] uppercase transition-colors hover:text-[#fb4d58]"
             >
-              <RoomLeaveIcon size={16} />
+              <RoomLeaveIcon size={32} />
               <span>{locale === 'ru' ? 'Покинуть комнату' : 'Leave room'}</span>
             </button>
           </div>

@@ -83,7 +83,7 @@ export function LeaderboardPanel({
       {myRank !== null && myRank !== undefined ? (
         <div className="cel-subcard flex items-center justify-between rounded-xl border-[#fcd34d]/50 px-3.5 py-2 text-xs">
           <span className="font-mono-tech flex items-center gap-1.5 text-[#c2b8de] uppercase">
-            <LeaderboardTrophyIcon size={18} />
+            <LeaderboardTrophyIcon size={36} />
             {locale === 'ru' ? 'Твоя позиция' : 'Your Rank'}
           </span>
           <span className="font-mono-tech text-sm font-extrabold text-[#fcd34d] tabular-nums">
@@ -127,10 +127,10 @@ export function LeaderboardPanel({
                   <span
                     className={`font-mono-tech inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-xs font-extrabold tabular-nums ${rankBadgeClass}`}
                   >
-                    {entry.rank === 1 ? <VerdictCrownIcon size={20} /> : entry.rank}
+                    {entry.rank === 1 ? <VerdictCrownIcon size={40} /> : entry.rank}
                   </span>
 
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#433470] bg-[#241b44] text-[11px] font-bold text-[#fcd34d]">
+                  <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#433470] bg-[#241b44] text-[11px] font-bold text-[#fcd34d]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={entry.avatarUrl || '/art/avatar-default.png'}

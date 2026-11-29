@@ -1221,10 +1221,10 @@ export function RedactedGame() {
           <div
             className={`animate-stamp-in font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold tracking-[0.12em] uppercase shadow-[0_4px_0_#140c24] ${TIER_STYLES[angelVerdict.tier].border} ${TIER_STYLES[angelVerdict.tier].bg} ${TIER_STYLES[angelVerdict.tier].text}`}
           >
-            <TierIcon tier={angelVerdict.tier} size={26} />
+            <TierIcon tier={angelVerdict.tier} size={52} />
             <span>{copy.tierNames[angelVerdict.tier]}</span>
             {angelVerdict.overdriveUsed ? (
-              <TacticWingsX2Icon size={20} armed />
+              <TacticWingsX2Icon size={40} armed />
             ) : null}
           </div>
         ) : null}
@@ -1260,10 +1260,10 @@ export function RedactedGame() {
           <div
             className={`animate-stamp-in font-mono-tech inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold tracking-[0.12em] uppercase shadow-[0_4px_0_#140c24] ${TIER_STYLES[devilVerdict.tier].border} ${TIER_STYLES[devilVerdict.tier].bg} ${TIER_STYLES[devilVerdict.tier].text}`}
           >
-            <TierIcon tier={devilVerdict.tier} size={26} />
+            <TierIcon tier={devilVerdict.tier} size={52} />
             <span>{copy.tierNames[devilVerdict.tier]}</span>
             {devilVerdict.overdriveUsed ? (
-              <TacticWingsX2Icon size={20} armed />
+              <TacticWingsX2Icon size={40} armed />
             ) : null}
           </div>
         ) : null}
@@ -1279,7 +1279,7 @@ export function RedactedGame() {
       <header className="cel-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3 py-2.5 backdrop-blur-md sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <div className="pg-trigger flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#fcd34d]/20 shadow-[0_3px_0_#140c24] sm:h-11 sm:w-11">
-            <BrandScalesIcon size={34} />
+            <BrandScalesIcon size={68} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
@@ -1325,7 +1325,7 @@ export function RedactedGame() {
               }
               className="pg-tip pg-tip-bottom font-mono-tech inline-flex h-9 items-center gap-1 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-2 text-xs font-bold text-[#fcd34d] shadow-[0_3px_0_#140c24] sm:h-10 sm:px-2.5 sm:text-sm"
             >
-              <StreakFlameIcon size={22} active />
+              <StreakFlameIcon size={44} active />
               <span>{profile.currentStreak}</span>
             </div>
           ) : null}
@@ -1349,9 +1349,9 @@ export function RedactedGame() {
             onClick={toggleMute}
             data-tip={locale === 'ru' ? 'Звуковые эффекты' : 'Sound effects'}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-10 sm:w-10"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
           >
-            {muted ? <SoundOffIcon size={26} /> : <SoundOnIcon size={26} active />}
+            {muted ? <SoundOffIcon size={52} /> : <SoundOnIcon size={52} active />}
           </button>
 
           <button
@@ -1363,9 +1363,9 @@ export function RedactedGame() {
                 : 'Archive of past trials'
             }
             aria-label={copy.archiveTitle}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-10 sm:w-10"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
           >
-            <BookOfFatesIcon size={26} />
+            <BookOfFatesIcon size={52} />
           </button>
 
           <button
@@ -1380,9 +1380,9 @@ export function RedactedGame() {
                 : 'Leaderboard & global telemetry'
             }
             aria-label={copy.statsTitle}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-10 sm:w-10"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
           >
-            <OracleStatsIcon size={26} />
+            <OracleStatsIcon size={52} />
           </button>
 
           <button
@@ -1397,11 +1397,11 @@ export function RedactedGame() {
                 : 'Private rooms with friends'
             }
             aria-label={locale === 'ru' ? 'Комнаты' : 'Rooms'}
-            className={`pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-10 sm:w-10 ${
+            className={`pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-16 sm:w-16 ${
               activeRoom ? 'border-[#67e8f9]' : ''
             }`}
           >
-            <RoomSoulsIcon size={24} />
+            <RoomSoulsIcon size={48} />
             {activeRoom ? (
               <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#140c24] bg-[#a7f3d0]" />
             ) : null}
@@ -1412,9 +1412,9 @@ export function RedactedGame() {
             onClick={() => setRulesOpen(true)}
             data-tip={locale === 'ru' ? 'Как играть (правила)' : 'How to Play (Rules)'}
             aria-label={copy.rulesTitle}
-            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-10 sm:w-10"
+            className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-14 w-14 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-16 sm:w-16"
           >
-            <ScrollGuideIcon size={26} />
+            <ScrollGuideIcon size={52} />
           </button>
 
           {/* Circular Profile Avatar Button */}
@@ -1433,7 +1433,7 @@ export function RedactedGame() {
                   : 'Player Profile (name, bio, sign-in)'
             }
             aria-label={locale === 'ru' ? 'Профиль игрока' : 'Player Profile'}
-            className={`pg-tip pg-tip-bottom icon-btn-touch relative inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-all hover:scale-105 sm:h-10 sm:w-10 ${
+            className={`pg-tip pg-tip-bottom icon-btn-touch relative inline-flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-all hover:scale-105 sm:h-40 sm:w-40 ${
               authUser
                 ? 'ring-2 ring-[#fcd34d]/80'
                 : 'hover:border-[#fcd34d]'
@@ -1471,7 +1471,7 @@ export function RedactedGame() {
         {activeRoom ? (
           <div className="cel-subcard flex flex-wrap items-center justify-between gap-2 rounded-xl border-[#67e8f9]/60 px-3.5 py-2">
             <div className="flex items-center gap-2 text-xs">
-              <RoomSoulsIcon size={20} />
+              <RoomSoulsIcon size={40} />
               <span className="font-mono-tech font-bold text-[#67e8f9] uppercase">
                 {locale === 'ru' ? `КОМНАТА #${activeRoom.code}` : `ROOM #${activeRoom.code}`}
               </span>
@@ -1740,7 +1740,7 @@ export function RedactedGame() {
                   }}
                   className="pg-trigger tap-target flex items-center justify-center gap-2.5 rounded-2xl border-2 border-[#140c24] bg-[#241b44] px-5 py-4 text-left text-[#fdf8ef] shadow-[0_4px_0_#140c24] transition-transform hover:-translate-y-0.5 hover:border-[#67e8f9] hover:bg-[#2f2356] active:translate-y-0 sm:flex-col sm:py-5 sm:text-center"
                 >
-                  <BookOfFatesIcon size={28} />
+                  <BookOfFatesIcon size={56} />
                   <div>
                     <div className="font-mono-tech text-sm font-extrabold tracking-[0.06em] uppercase sm:text-base">
                       {locale === 'ru' ? 'Архив' : 'Archive'}
@@ -1845,7 +1845,7 @@ export function RedactedGame() {
                   }}
                   className="cel-subcard flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 font-mono-tech text-xs font-bold text-[#67e8f9] uppercase transition-colors hover:border-[#67e8f9]"
                 >
-                  <RoomSoulsIcon size={20} />
+                  <RoomSoulsIcon size={40} />
                   <span>{locale === 'ru' ? 'Комнаты с друзьями' : 'Private Rooms'}</span>
                 </button>
                 <button
@@ -1864,7 +1864,7 @@ export function RedactedGame() {
                   onClick={() => setRulesOpen(true)}
                   className="cel-subcard flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 font-mono-tech text-xs font-bold text-[#c2b8de] uppercase transition-colors hover:border-[#fcd34d] hover:text-[#fdf8ef]"
                 >
-                  <ScrollGuideIcon size={20} />
+                  <ScrollGuideIcon size={40} />
                   <span>{locale === 'ru' ? 'Правила суда' : 'How to Play'}</span>
                 </button>
               </div>
@@ -1895,7 +1895,7 @@ export function RedactedGame() {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#140c24] bg-[#162942]/85 px-3.5 py-2 text-xs text-[#67e8f9] shadow-[0_3px_0_#140c24] backdrop-blur-sm">
                 <span className="font-mono-tech inline-flex items-center gap-2 font-extrabold tracking-[0.1em] uppercase">
                   <GhostDuelCrestSvg className="h-9 w-auto shrink-0" />
-                  <GhostDuelSwordsIcon size={28} active />
+                  <GhostDuelSwordsIcon size={56} active />
                   {challengerName
                     ? locale === 'ru'
                       ? `ВЫЗОВ ОТ ${challengerName} · ПОБЕДИТЬ ${duelTarget.toLocaleString()}`
@@ -2056,7 +2056,7 @@ export function RedactedGame() {
           {/* Avatar + Account Status */}
           <div className="cel-subcard flex items-center justify-between gap-3 rounded-xl p-3.5">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] ring-2 ring-[#fcd34d]/60">
+              <div className="flex h-48 w-48 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#140c24] bg-[#241b44] ring-2 ring-[#fcd34d]/60">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={authUser?.avatarUrl || '/art/avatar-default.png'}
@@ -2100,7 +2100,7 @@ export function RedactedGame() {
                   onClick={() => void signInWithGoogle()}
                   className="pg-trigger font-mono-tech inline-flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#140c24] bg-[#fdf8ef] px-3 py-1.5 text-[11px] font-extrabold text-[#140c24] uppercase shadow-[0_2px_0_#140c24] hover:bg-white"
                 >
-                  <SoulKeyGoogleIcon size={16} />
+                  <SoulKeyGoogleIcon size={32} />
                   <span>{locale === 'ru' ? 'Войти' : 'Sign in'}</span>
                 </button>
               )
@@ -2251,7 +2251,7 @@ export function RedactedGame() {
           {/* Reliquary of Rare Answers */}
           <div className="cel-subcard rounded-xl p-3">
             <div className="font-mono-tech flex items-center gap-2 text-[10px] font-bold tracking-[0.12em] text-[#fcd34d] uppercase">
-              <ReliquaryChestIcon size={26} />
+              <ReliquaryChestIcon size={52} />
               <span>
                 {locale === 'ru'
                   ? 'РЕЛИКВАРИЙ РЕДКИХ ОТВЕТОВ (ТОП-10)'
@@ -2298,9 +2298,9 @@ export function RedactedGame() {
                         <TitleRibbonProphetSvg active className="h-7 w-auto shrink-0" />
                       )}
                       {t.titleId === 'secret_keeper' ? (
-                        <SecretKeeperKeyIcon size={24} active />
+                        <SecretKeeperKeyIcon size={48} active />
                       ) : (
-                        <ProphetOracleIcon size={24} active />
+                        <ProphetOracleIcon size={48} active />
                       )}
                       <span>
                         {t.titleId === 'secret_keeper'
@@ -2450,7 +2450,7 @@ export function RedactedGame() {
                         <img
                           src={authUser.avatarUrl}
                           alt=""
-                          className="h-9 w-9 shrink-0 rounded-full border-2 border-[#140c24]"
+                          className="h-36 w-36 shrink-0 rounded-full border-2 border-[#140c24]"
                         />
                       ) : null}
                       <div className="min-w-0">
@@ -2481,7 +2481,7 @@ export function RedactedGame() {
                     onClick={() => void signInWithGoogle()}
                     className="pg-trigger font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fdf8ef] px-4 py-2.5 text-xs font-extrabold tracking-[0.06em] text-[#140c24] uppercase shadow-[0_3px_0_#140c24] transition-colors hover:bg-white"
                   >
-                    <SoulKeyGoogleIcon size={18} />
+                    <SoulKeyGoogleIcon size={36} />
                     <span>
                       {locale === 'ru'
                         ? 'Войти через Google (сохранить серию)'
