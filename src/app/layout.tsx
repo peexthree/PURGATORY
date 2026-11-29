@@ -16,10 +16,14 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : 'http://localhost:3000');
+
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
-  ),
+  metadataBase: new URL(siteUrl),
   title: 'PURGATORY // ЧИСТИЛИЩЕ — Heaven or Hell Daily Word Trial',
   description:
     '7 daily trials between 7th Heaven and Inferno. Rare answers lift your soul; obvious crowd traps drag you down.',

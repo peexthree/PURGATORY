@@ -83,19 +83,22 @@ export function PurgatoryRealmBar({
       </div>
 
       {/* Compact Metrics Row */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-4">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-3.5">
         <div
           data-tip={
             copy.realmHell === 'ПЕКЛО'
               ? 'Очки: чем реже ответ, тем больше Благодати'
               : 'Score: rarer valid answers earn more Grace'
           }
-          className="pg-tip cel-subcard rounded-xl px-2 py-1 sm:px-3 sm:py-2"
+          className="pg-tip cel-subcard rounded-xl px-2.5 py-2 sm:px-3.5 sm:py-2.5"
         >
-          <div className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
-            {copy.stealthLabel}
+          <div className="flex items-center justify-between">
+            <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
+              {copy.stealthLabel}
+            </span>
+            <TierSeraphIcon size={22} />
           </div>
-          <div className="font-mono-tech text-sm font-extrabold text-[#fcd34d] sm:mt-0.5 sm:text-2xl">
+          <div className="font-mono-tech mt-0.5 text-sm font-extrabold text-[#fcd34d] tabular-nums sm:text-2xl">
             {session.totalStealth.toLocaleString()}
           </div>
         </div>
@@ -106,15 +109,15 @@ export function PurgatoryRealmBar({
               ? 'Риск (0–100%): растёт от банальностей и ошибок'
               : 'Risk (0–100%): rises on obvious picks & misses'
           }
-          className="pg-tip cel-subcard rounded-xl px-2 py-1.5 sm:px-3 sm:py-2"
+          className="pg-tip cel-subcard rounded-xl px-2.5 py-2 sm:px-3.5 sm:py-2.5"
         >
           <div className="flex items-center justify-between">
             <span className="font-mono-tech text-[9px] tracking-[0.12em] text-[#c2b8de] uppercase sm:text-[10px]">
               {copy.threatLabel}
             </span>
-            <SinTridentIcon size={26} active={session.threatLevel >= 50} />
+            <SinTridentIcon size={22} active={session.threatLevel >= 50} />
           </div>
-          <div className="font-mono-tech flex items-baseline gap-1.5 text-sm font-extrabold text-[#fdf8ef] sm:mt-0.5 sm:text-2xl">
+          <div className="font-mono-tech mt-0.5 flex items-baseline gap-1.5 text-sm font-extrabold text-[#fdf8ef] tabular-nums sm:text-2xl">
             <span>{session.threatLevel}%</span>
           </div>
         </div>

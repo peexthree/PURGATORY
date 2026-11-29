@@ -8,7 +8,7 @@ import type {
   RoundAftermath,
   RoundSubmission,
 } from '@/db/types';
-import { formatShareText, type UiStrings } from '@/lib/i18n';
+import { formatChallengeText, formatShareText, type UiStrings } from '@/lib/i18n';
 import {
   ActionCardIcon,
   ActionCheckIcon,
@@ -160,7 +160,41 @@ export function FinalDossierReport({
       ? `&challenger=${encodeURIComponent(challengerName)}`
       : '';
     const url = `${origin}/?case=${caseNumber}&duel=${session.totalStealth}&lang=${locale}${challengerQs}`;
-    await copyTextSafe(url);
+    const text = formatChallengeText({
+      locale,
+      caseNumber,
+      totalStealth: session.totalStealth,
+      percentile,
+      challengerName,
+      challengeUrl: url,
+    });
+
+    let sharedViaNative = false;
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(pointer: coarse)').matches
+    ) {
+      try {
+        await navigator.share({
+          title:
+            locale === 'ru'
+              ? `Вызов в Чистилище #${caseStr}`
+              : `Purgatory Duel #${caseStr}`,
+          text,
+          url,
+        });
+        sharedViaNative = true;
+      } catch {
+        // User cancelled or share failed; fall back to clipboard
+      }
+    }
+
+    if (!sharedViaNative) {
+      await copyTextSafe(text);
+    }
+
     void fetch('/api/telemetry', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -281,55 +315,75 @@ export function FinalDossierReport({
           </div>
         </div>
 
-        {/* Share & Countdown Actions */}
-        <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-          <button
-            type="button"
-            onClick={handleCopyShare}
-            className="pg-trigger tap-target font-mono-tech flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-5 py-3 text-sm font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073]"
-          >
-            {copied ? <ActionCheckIcon size={28} /> : <ActionCopyIcon size={28} />}
-            <span>{copied ? copy.copiedReport : copy.copyReport}</span>
-          </button>
-
+        {/* Share & Duel Actions (SaaS Hierarchy: Primary Duel CTA + Secondary Share/Card) */}
+        <div className="mt-5 space-y-2.5">
           <button
             type="button"
             onClick={handleCopyChallenge}
-            className="pg-trigger tap-target font-mono-tech inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-4 py-3 text-xs font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#99f2ff]"
+            className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#67e8f9] to-[#a5f3fc] px-5 py-3.5 text-sm font-extrabold tracking-[0.1em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105"
           >
-            {challengeCopied ? <ActionCheckIcon size={28} /> : <VerdictCrownIcon size={28} />}
-            <span>{challengeCopied ? copy.challengeCopied : copy.challengeBtn}</span>
+            {challengeCopied ? <ActionCheckIcon size={26} /> : <VerdictCrownIcon size={26} />}
+            <span>
+              {challengeCopied
+                ? copy.challengeCopied
+                : locale === 'ru'
+                  ? 'БРОСИТЬ ВЫЗОВ ДРУГУ'
+                  : 'CHALLENGE A FRIEND'}
+            </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowOgPreview((v) => !v)}
-            aria-expanded={showOgPreview}
-            className="pg-trigger tap-target font-mono-tech inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-4 py-3 text-xs font-bold tracking-[0.1em] text-[#fdf8ef] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356]"
-          >
-            <ActionCardIcon size={28} />
-            <span>{copy.shareImageBtn}</span>
-          </button>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={handleCopyShare}
+              className="pg-trigger tap-target font-mono-tech flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#fcd34d] px-4 py-2.5 text-xs font-extrabold tracking-[0.09em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:bg-[#fde073]"
+            >
+              {copied ? <ActionCheckIcon size={24} /> : <ActionCopyIcon size={24} />}
+              <span>{copied ? copy.copiedReport : copy.copyReport}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowOgPreview((v) => !v)}
+              aria-expanded={showOgPreview}
+              className="pg-trigger tap-target font-mono-tech flex items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-[#241b44] px-4 py-2.5 text-xs font-bold tracking-[0.09em] text-[#fdf8ef] uppercase shadow-[0_4px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356]"
+            >
+              <ActionCardIcon size={24} />
+              <span>{copy.shareImageBtn}</span>
+            </button>
+          </div>
         </div>
 
         {showOgPreview ? (
-          <div className="animate-panel-enter mt-4 overflow-hidden rounded-lg border border-[#2c2738] bg-[#09090d] p-2">
+          <div className="animate-panel-enter mt-4 overflow-hidden rounded-xl border-2 border-[#140c24] bg-[#0d0a1a] p-2.5 shadow-[0_4px_0_#140c24]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={ogUrl}
               alt={`Purgatory Judgment Card Trial ${caseStr}`}
-              className="h-auto w-full rounded border border-[#2c2738]"
+              className="h-auto w-full rounded-lg border border-[#433470]/60"
             />
-            <div className="mt-2 flex justify-end px-1">
-              <a
-                href={ogUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 text-xs text-[#f5c451] hover:underline"
-              >
-                <span>PNG / 1200×630</span>
-                <ActionCardIcon size={14} />
-              </a>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
+              <span className="font-mono-tech text-[11px] text-[#c2b8de]">
+                1200×630 · PNG
+              </span>
+              <div className="flex items-center gap-3">
+                <a
+                  href={ogUrl}
+                  download={`purgatory-trial-${caseStr}.png`}
+                  className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 rounded-lg border border-[#433470] bg-[#241b44] px-2.5 py-1 text-xs font-bold text-[#67e8f9] transition-colors hover:border-[#67e8f9]"
+                >
+                  <span>{locale === 'ru' ? 'Скачать PNG' : 'Download PNG'}</span>
+                </a>
+                <a
+                  href={ogUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pg-trigger font-mono-tech inline-flex items-center gap-1.5 text-xs font-bold text-[#f5c451] hover:underline"
+                >
+                  <span>{locale === 'ru' ? 'Открыть' : 'Open'}</span>
+                  <ActionCardIcon size={14} />
+                </a>
+              </div>
             </div>
           </div>
         ) : null}

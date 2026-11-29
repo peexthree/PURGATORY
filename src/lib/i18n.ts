@@ -160,7 +160,7 @@ export const UI_COPY: Record<Locale, UiStrings> = {
     copiedReport: 'SCROLL COPIED TO CLIPBOARD',
     shareImageBtn: 'OPEN VERDICT CARD',
     challengeBtn: 'CHALLENGE FRIEND',
-    challengeCopied: 'DUEL LINK COPIED',
+    challengeCopied: 'CHALLENGE COPIED',
     duelBannerPrefix: 'DUEL CHALLENGE · BEAT',
     duelWon: 'DUEL WON!',
     duelLost: 'DUEL LOST',
@@ -292,7 +292,7 @@ export const UI_COPY: Record<Locale, UiStrings> = {
     copiedReport: 'СВИТОК СКОПИРОВАН',
     shareImageBtn: 'КАРТА ПРИГОВОРА',
     challengeBtn: 'БРОСИТЬ ВЫЗОВ',
-    challengeCopied: 'ССЫЛКА СКОПИРОВАНА',
+    challengeCopied: 'ВЫЗОВ СКОПИРОВАН',
     duelBannerPrefix: 'ВЫЗОВ НА ДУЭЛЬ · ПОБЕДИТЬ',
     duelWon: 'ВЫЗОВ ВЫИГРАН!',
     duelLost: 'ВЫЗОВ ПРОИГРАН',
@@ -408,4 +408,35 @@ export function formatShareText(params: {
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export function formatChallengeText(params: {
+  locale: Locale;
+  caseNumber: number;
+  totalStealth: number;
+  percentile: number;
+  challengerName?: string | null;
+  challengeUrl: string;
+}): string {
+  const { locale, caseNumber, totalStealth, percentile, challengerName, challengeUrl } = params;
+  const caseStr = String(caseNumber).padStart(3, '0');
+  const who = challengerName?.trim();
+
+  if (locale === 'ru') {
+    return [
+      `⚔️ ВЫЗОВ НА ДУЭЛЬ В «ЧИСТИЛИЩЕ» // СУД #${caseStr}`,
+      who ? `${who} бросает тебе вызов!` : 'Тебе бросили вызов!',
+      `Цель: побить ${totalStealth.toLocaleString('ru-RU')} благодати (Топ ${percentile}%)`,
+      '7 испытаний между Раем и Адом — сможешь ответить реже толпы?',
+      challengeUrl,
+    ].join('\n');
+  }
+
+  return [
+    `⚔️ DUEL CHALLENGE IN PURGATORY // TRIAL #${caseStr}`,
+    who ? `${who} challenges you!` : 'You have been challenged!',
+    `Target: beat ${totalStealth.toLocaleString('en-US')} grace (Top ${percentile}%)`,
+    '7 trials between Heaven and Hell — can you outthink the crowd?',
+    challengeUrl,
+  ].join('\n');
 }
