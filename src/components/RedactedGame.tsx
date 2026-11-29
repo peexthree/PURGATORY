@@ -88,6 +88,7 @@ interface DailyApiPayload {
   percentile: number | null;
   agentRank: AgentRank | null;
   nextResetUtc: string;
+  dailyMotto?: { en: string; ru: string } | null;
 }
 
 export function RedactedGame() {
@@ -1211,8 +1212,12 @@ export function RedactedGame() {
 
       {/* Main Play Surface */}
       <main className="mt-2 flex-1 space-y-2 sm:mt-4 sm:space-y-4">
-        <p className="mx-auto hidden w-fit rounded-xl border border-[#7c66bd]/45 bg-[#191233]/62 px-3.5 py-1.5 text-center text-xs text-[#fdf8ef] shadow-[0_2px_0_rgba(14,8,28,0.65)] backdrop-blur-md sm:block sm:text-sm">
-          {copy.tagline}
+        <p className="mx-auto w-fit rounded-xl border border-[#7c66bd]/45 bg-[#191233]/72 px-3.5 py-1.5 text-center text-xs text-[#fdf8ef] shadow-[0_2px_0_rgba(14,8,28,0.65)] backdrop-blur-md sm:text-sm">
+          {data?.dailyMotto
+            ? locale === 'ru'
+              ? data.dailyMotto.ru
+              : data.dailyMotto.en
+            : copy.tagline}
         </p>
 
         {activeRoom ? (

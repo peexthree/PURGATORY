@@ -55,10 +55,23 @@ export async function GET(request: NextRequest) {
       if (found) activeSet = found;
     }
 
-    const [questions, session] = await Promise.all([
+    const [questions, session, rawMotto] = await Promise.all([
       repo.getQuestionsBySetId(activeSet.id),
       repo.getOrCreateSession(anonId, activeSet.id, locale),
+      repo.getAppSetting('daily_motto').catch(() => null),
     ]);
+
+    let dailyMotto: { en: string; ru: string } | null = null;
+    if (rawMotto) {
+      try {
+        const parsed = JSON.parse(rawMotto) as { en?: string; ru?: string };
+        if (parsed.en && parsed.ru) {
+          dailyMotto = { en: parsed.en, ru: parsed.ru };
+        }
+      } catch {
+        // ignore malformed motto
+      }
+    }
 
     const [submissions, answersEntries] = await Promise.all([
       repo.getSessionSubmissions(session.id),
@@ -147,6 +160,7 @@ export async function GET(request: NextRequest) {
       percentile,
       agentRank,
       nextResetUtc: getNextUtcMidnightIso(),
+      dailyMotto,
     });
   } catch (err) {
     console.error('[GET /api/daily]', err);

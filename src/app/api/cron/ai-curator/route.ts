@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getGameRepository } from '@/db';
 import {
   curateUnmatchedWithGemini,
+  generateDailyMottoWithGemini,
   generateNextDailySetWithGemini,
 } from '@/lib/gemini-curator';
 
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest) {
     generatedCase: number | null;
     generatedDateUtc: string | null;
     curated: { synonymsAdded: number; answersCreated: number; rejected: number } | null;
+    dailyMotto: { en: string; ru: string } | null;
     apiCallsUsed: number;
     futureSetsCount: number;
     errors: string[];
@@ -45,6 +47,7 @@ export async function GET(req: NextRequest) {
     generatedCase: null,
     generatedDateUtc: null,
     curated: null,
+    dailyMotto: null,
     apiCallsUsed: 0,
     futureSetsCount: 0,
     errors: [],
@@ -87,6 +90,25 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     summary.errors.push(
       `curate: ${err instanceof Error ? err.message : 'Unknown error'}`,
+    );
+  }
+
+  // 3. Refresh the daily motto / insight banner (1 API call, runs up to 2x/day)
+  try {
+    const todaySet = await repo.getDailySetForDate(todayUtc);
+    const motto = await generateDailyMottoWithGemini({
+      themeEn: todaySet?.themeEn ?? 'Outthinking the Crowd',
+      themeRu: todaySet?.themeRu ?? 'Обхитрить толпу',
+    });
+    summary.apiCallsUsed += 1;
+    await repo.setAppSetting(
+      'daily_motto',
+      JSON.stringify({ ...motto, updatedAt: new Date().toISOString() }),
+    );
+    summary.dailyMotto = motto;
+  } catch (err) {
+    summary.errors.push(
+      `motto: ${err instanceof Error ? err.message : 'Unknown error'}`,
     );
   }
 

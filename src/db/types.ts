@@ -229,6 +229,8 @@ export interface GameRepository {
     answersCreated: number;
     rejected: number;
   }>;
+  getAppSetting(key: string): Promise<string | null>;
+  setAppSetting(key: string, value: string): Promise<void>;
 }
 
 export interface LeaderboardEntry {

@@ -275,3 +275,51 @@ ${JSON.stringify(compactPayload)}`;
 
   return actions;
 }
+
+export async function generateDailyMottoWithGemini(params: {
+  themeEn: string;
+  themeRu: string;
+}): Promise<{ en: string; ru: string }> {
+  const ai = getGeminiClient();
+  const model = getModelName();
+
+  const prompt = `Write one short, memorable, genuinely useful or thought-provoking phrase (max 110 characters per language) for the top banner of the game "PURGATORY // ЧИСТИЛИЩЕ" (where players outthink the crowd by finding rare valid answers under a 30s Blitz timer).
+Today's trial theme: "${params.themeEn}" / "${params.themeRu}".
+It can be a sharp psychological insight about how crowds think, a clever life/memory tip, or a witty Purgatory proverb — NOT generic filler.
+Provide natural English ("en") and natural Russian ("ru").`;
+
+  const schema = {
+    type: 'object',
+    properties: {
+      en: { type: 'string' },
+      ru: { type: 'string' },
+    },
+    required: ['en', 'ru'],
+  };
+
+  const interaction = await ai.interactions.create({
+    model,
+    input: prompt,
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema,
+    },
+  });
+
+  const rawText = interaction.output_text;
+  if (!rawText) {
+    throw new Error('Gemini returned empty output for daily motto');
+  }
+
+  const parsed = JSON.parse(rawText) as { en?: string; ru?: string };
+  if (!parsed.en || !parsed.ru) {
+    throw new Error('Gemini daily motto missing en/ru fields');
+  }
+
+  return {
+    en: parsed.en.trim().slice(0, 140),
+    ru: parsed.ru.trim().slice(0, 140),
+  };
+}

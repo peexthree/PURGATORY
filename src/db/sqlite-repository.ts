@@ -1591,4 +1591,37 @@ export class SqliteGameRepository implements GameRepository {
 
     return { synonymsAdded, answersCreated, rejected };
   }
+
+  async getAppSetting(key: string): Promise<string | null> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+    const row = db
+      .prepare(`SELECT value FROM app_settings WHERE key = ?`)
+      .get(key) as { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
+  async setAppSetting(key: string, value: string): Promise<void> {
+    await this.ensureInitialized();
+    const db = this.getDb();
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+    db.prepare(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES (?, ?, datetime('now'))
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
+    ).run(key, value);
+  }
 }
