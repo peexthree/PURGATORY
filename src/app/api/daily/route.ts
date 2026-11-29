@@ -43,10 +43,14 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const unlockedSets = allSets.filter(
+      (s) => s.dateUtc <= todayUtc || s.id === todaySet.id,
+    );
+
     let activeSet = todaySet;
     if (caseParam) {
       const requestedCase = Number(caseParam);
-      const found = allSets.find((s) => s.caseNumber === requestedCase);
+      const found = unlockedSets.find((s) => s.caseNumber === requestedCase);
       if (found) activeSet = found;
     }
 
@@ -122,7 +126,7 @@ export async function GET(request: NextRequest) {
         isTodayDaily: activeSet.id === todaySet.id,
       },
       todayCaseNumber: todaySet.caseNumber,
-      availableCases: allSets.map((s) => ({
+      availableCases: [...unlockedSets].reverse().map((s) => ({
         caseNumber: s.caseNumber,
         themeEn: s.themeEn,
         themeRu: s.themeRu,

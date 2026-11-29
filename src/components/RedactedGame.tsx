@@ -582,8 +582,8 @@ export function RedactedGame() {
             onClick={() => setArchiveOpen(true)}
             data-tip={
               locale === 'ru'
-                ? 'Архив: все 30 дел'
-                : 'Archive: all 30 cases'
+                ? 'Архив прошедших судов'
+                : 'Archive of past trials'
             }
             aria-label={copy.archiveTitle}
             className="pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
@@ -1288,6 +1288,13 @@ export function RedactedGame() {
                 </button>
               );
             })}
+            {data.availableCases.length <= 1 ? (
+              <p className="rounded-xl border border-[#3d2e68] bg-[#17112b] px-4 py-3 text-xs leading-relaxed text-[#c2b8de]">
+                {locale === 'ru'
+                  ? 'Новый суд открывается каждый день в 00:00 UTC. Прошедшие дела автоматически попадают сюда, в архив.'
+                  : 'A new trial unlocks every day at 00:00 UTC. Past trials automatically move into this archive.'}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </DossierDialog>
