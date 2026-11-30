@@ -102,25 +102,25 @@
 
 /* Cel-shaded Purgatory glass surfaces & layered artwork masks */
 .cel-card {
-  background: linear-gradient(180deg, rgba(42, 30, 80, 0.56) 0%, rgba(24, 16, 50, 0.68) 100%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
-  backdrop-filter: blur(14px) saturate(130%);
-  border: 2px solid rgba(20, 12, 36, 0.92);
+  background: linear-gradient(180deg, rgba(54, 40, 102, 0.34) 0%, rgba(24, 16, 52, 0.44) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 0 24px rgba(167, 139, 250, 0.08),
-    0 6px 0 rgba(16, 9, 32, 0.88),
-    0 18px 42px rgba(8, 4, 20, 0.55);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(167, 139, 250, 0.14),
+    0 6px 0 rgba(16, 9, 32, 0.72),
+    0 20px 44px rgba(8, 4, 20, 0.45);
 }
 
 .cel-subcard {
-  background: rgba(20, 14, 44, 0.48);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(124, 102, 189, 0.42);
+  background: linear-gradient(180deg, rgba(36, 26, 74, 0.32) 0%, rgba(18, 12, 42, 0.42) 100%);
+  -webkit-backdrop-filter: blur(10px) saturate(145%);
+  backdrop-filter: blur(10px) saturate(145%);
+  border: 1.5px solid rgba(167, 139, 250, 0.32);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 3px 0 rgba(14, 8, 28, 0.65);
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 3px 0 rgba(14, 8, 28, 0.55);
 }
 
 .bg-heaven-fade {
@@ -137,10 +137,10 @@
 dialog.dossier-dialog {
   margin: auto;
   padding: 0;
-  border: 2px solid rgba(20, 12, 36, 0.95);
-  background: linear-gradient(180deg, rgba(45, 34, 82, 0.72) 0%, rgba(24, 17, 48, 0.82) 100%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
-  backdrop-filter: blur(18px) saturate(135%);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(180deg, rgba(50, 38, 94, 0.48) 0%, rgba(22, 15, 48, 0.58) 100%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
   color: var(--text-primary);
   max-width: min(92vw, 36rem);
   width: 100%;

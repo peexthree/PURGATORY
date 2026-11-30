@@ -1192,14 +1192,7 @@ export function RedactedGame({
         <img
           src="/art/background.webp"
           alt=""
-          className="h-full w-full object-cover object-center opacity-85"
-        />
-        <div
-          className="absolute inset-0 transition-opacity duration-700"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 45%, rgba(27, 20, 51, 0.58) 0%, rgba(20, 12, 36, 0.72) 100%)',
-          }}
+          className="h-full w-full object-cover object-center opacity-100 brightness-110 saturate-110"
         />
         <div
           className="absolute inset-x-0 top-0 h-64 transition-opacity duration-700"
