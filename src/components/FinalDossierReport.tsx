@@ -292,11 +292,11 @@ export function FinalDossierReport({
           muted
           playsInline
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-75"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#140c24]/65 via-[#1b1433]/60 to-[#140c24]/85"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#140c24]/30 via-[#1b1433]/20 to-[#140c24]/55"
         />
         <div className="relative z-10">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-[#433470]/60 pb-4">
@@ -519,44 +519,73 @@ export function FinalDossierReport({
         ) : null}
 
         {/* Spoiler-Free Verdict Card Trajectory Summary */}
-        <div className="cel-subcard relative mt-4 overflow-hidden rounded-xl border border-[#433470] bg-[#16102a]/85 p-4">
-          {session.threatLevel >= 60 ? (
-            <>
-              <VerdictCornerHellSvg className="pointer-events-none absolute top-1 left-1 h-8 w-8 opacity-85" />
-              <VerdictCornerHellSvg className="pointer-events-none absolute top-1 right-1 h-8 w-8 -scale-x-100 opacity-85" />
-            </>
-          ) : (
-            <>
-              <VerdictCornerHeavenSvg className="pointer-events-none absolute top-1 left-1 h-8 w-8 opacity-85" />
-              <VerdictCornerHeavenSvg className="pointer-events-none absolute top-1 right-1 h-8 w-8 -scale-x-100 opacity-85" />
-            </>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-6">
+        <div className="relative mt-4 overflow-hidden rounded-xl border border-[#433470]/80 bg-[#120c24]/75 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono-tech text-[10px] font-bold tracking-[0.14em] text-[#c2b8de] uppercase">
-              {locale === 'ru' ? 'КАРТОЧКА ПРИГОВОРА (БЕЗ СПОЙЛЕРОВ)' : 'VERDICT CARD (SPOILER-FREE)'}
+              {locale === 'ru' ? 'ПУТЬ ДУШИ · БЕЗ СПОЙЛЕРОВ' : 'SOUL TRAJECTORY · SPOILER-FREE'}
             </span>
             {verdictSummary.rarestPctStr ? (
-              <span className="font-mono-tech rounded-md bg-[#fcd34d]/15 px-2 py-0.5 text-[11px] font-bold text-[#fcd34d]">
+              <span className="font-mono-tech rounded-full border border-[#fcd34d]/35 bg-[#fcd34d]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#fcd34d]">
                 {locale === 'ru'
-                  ? `💎 ${verdictSummary.rarestPctStr} — почти никто не назвал`
-                  : `💎 ${verdictSummary.rarestPctStr} — almost no one named it`}
+                  ? `Редчайший: ${verdictSummary.rarestPctStr}`
+                  : `Rarest: ${verdictSummary.rarestPctStr}`}
               </span>
             ) : null}
           </div>
-          <div className="my-2 flex justify-center">
-            {session.threatLevel >= 60 ? (
-              <VerdictDividerHellSvg className="h-4 w-full max-w-[340px]" />
-            ) : (
-              <VerdictDividerHeavenSvg className="h-4 w-full max-w-[340px]" />
-            )}
+
+          <div className="relative mt-3.5 grid grid-cols-7 gap-1.5 sm:gap-2">
+            {submissions.map((sub, idx) => {
+              const tierStyle = TIER_STYLES[sub.tier];
+              const isDarkTier = sub.tier === 'BURNED' || sub.tier === 'EXPOSED';
+              return (
+                <div
+                  key={sub.roundIndex}
+                  className={`relative flex flex-col items-center justify-center rounded-lg border px-1 py-2 transition-transform ${
+                    sub.tier === 'GHOST'
+                      ? 'border-[#fcd34d]/55 bg-[#fcd34d]/12'
+                      : sub.tier === 'SHADOW'
+                        ? 'border-[#67e8f9]/45 bg-[#67e8f9]/10'
+                        : sub.tier === 'COVERT'
+                          ? 'border-[#a7f3d0]/40 bg-[#a7f3d0]/8'
+                          : sub.tier === 'EXPOSED'
+                            ? 'border-[#fb923c]/45 bg-[#fb923c]/10'
+                            : 'border-[#fb4d58]/50 bg-[#fb4d58]/12'
+                  }`}
+                >
+                  {sub.overdriveUsed ? (
+                    <span className="font-mono-tech absolute -top-1.5 -right-1 rounded bg-[#fcd34d] px-1 text-[9px] font-extrabold text-[#140c24]">
+                      ×2
+                    </span>
+                  ) : null}
+                  <TierIcon tier={sub.tier} size={22} />
+                  <span
+                    className={`font-mono-tech mt-1 text-[10px] font-bold ${
+                      isDarkTier ? 'text-[#fecdd3]' : 'text-[#fdf8ef]'
+                    }`}
+                  >
+                    {tierStyle.shortCode}
+                  </span>
+                  <span className="font-mono-tech text-[9px] text-[#c2b8de]/70">
+                    0{idx + 1}
+                  </span>
+                </div>
+              );
+            })}
           </div>
-          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xl tracking-wider sm:text-2xl">
-              {verdictSummary.emojiTrail}
-            </div>
-            <div className="text-xs font-medium text-[#fde68a]">
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#433470]/45 pt-2.5">
+            <span className="text-xs font-semibold text-[#fde68a]">
               {verdictSummary.dramaLine}
-            </div>
+            </span>
+            <span className="font-mono-tech text-[10px] tracking-[0.12em] text-[#c2b8de]/80 uppercase">
+              {session.threatLevel >= 60
+                ? locale === 'ru'
+                  ? 'ПУТЬ В ПЕКЛО'
+                  : 'INFERNO BOUND'
+                : locale === 'ru'
+                  ? 'ВОСХОЖДЕНИЕ'
+                  : 'ASCENDING'}
+            </span>
           </div>
         </div>
 

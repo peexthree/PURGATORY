@@ -741,7 +741,11 @@ export function RedactedGame({
     const next = !overdriveArmed;
     soundFx.armOverdrive(muted, next);
     setOverdriveArmed(next);
-    setActiveQuip(next ? getMascotQuip('overdrive_armed', locale) : null);
+    setActiveQuip(
+      next
+        ? getMascotQuip('overdrive_armed', locale, data?.mascotQuips, activeQuip?.text)
+        : null,
+    );
   };
 
   const handleAcceptBargain = async (kind: 'replay' | 'sight5', roundIndex: number) => {
@@ -766,7 +770,7 @@ export function RedactedGame({
         return;
       }
       soundFx.bargain(muted);
-      setActiveQuip(getMascotQuip('bargain', locale));
+      setActiveQuip(getMascotQuip('bargain', locale, data?.mascotQuips, activeQuip?.text));
       const updatedProfile = recordBargainAccepted(profile);
       setProfile(updatedProfile);
 
@@ -892,7 +896,7 @@ export function RedactedGame({
       if (json.status === 'confirm') {
         soundFx.click(muted);
         setFuzzySuggestions(json.suggestions);
-        setActiveQuip(getMascotQuip('fuzzy', locale));
+        setActiveQuip(getMascotQuip('fuzzy', locale, data?.mascotQuips, activeQuip?.text));
         return;
       }
 
@@ -1600,6 +1604,7 @@ export function RedactedGame({
                 aftermath={endlessAftermath}
                 prompt={endlessQuestion.prompt}
                 locale={locale}
+                mascotQuips={data?.mascotQuips ?? null}
                 isFinalRound={endlessGameOver}
                 muted={muted}
                 onWeighingDone={(af, q) =>
@@ -1960,6 +1965,7 @@ export function RedactedGame({
                 aftermath={pendingAftermath}
                 prompt={pendingQuestion.prompt}
                 locale={locale}
+                mascotQuips={data?.mascotQuips ?? null}
                 isFinalRound={pendingAftermath.submission.roundIndex === 7}
                 muted={muted}
                 bargainAvailable={

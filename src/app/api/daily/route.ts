@@ -8,6 +8,7 @@ import {
   getAgentRank,
   getUtcDateString,
 } from '@/lib/engine';
+import { parseMascotQuipPool } from '@/lib/quips';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,11 +56,13 @@ export async function GET(request: NextRequest) {
       if (found) activeSet = found;
     }
 
-    const [questions, session, rawMotto] = await Promise.all([
+    const [questions, session, rawMotto, rawMascotQuips] = await Promise.all([
       repo.getQuestionsBySetId(activeSet.id),
       repo.getOrCreateSession(anonId, activeSet.id, locale),
       repo.getAppSetting('daily_motto').catch(() => null),
+      repo.getAppSetting('mascot_quips').catch(() => null),
     ]);
+    const mascotQuips = parseMascotQuipPool(rawMascotQuips);
 
     let dailyMotto: { en: string; ru: string } | null = null;
     let dailyDispatch: {
@@ -177,6 +180,7 @@ export async function GET(request: NextRequest) {
       nextResetUtc: getNextUtcMidnightIso(),
       dailyMotto,
       dailyDispatch,
+      mascotQuips,
     });
   } catch (err) {
     console.error('[GET /api/daily]', err);

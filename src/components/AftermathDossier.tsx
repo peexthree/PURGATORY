@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { PurgatorySpinner } from './PurgatoryLoader';
 import type { Locale, RoundAftermath } from '@/db/types';
 import type { UiStrings } from '@/lib/i18n';
-import { getMascotQuip, type MascotQuip } from '@/lib/quips';
+import { getMascotQuip, type MascotQuip, type MascotQuipPool } from '@/lib/quips';
 import { soundFx } from '@/lib/sound';
 import {
   ActionNextIcon,
@@ -34,6 +34,7 @@ interface AftermathDossierProps {
   appealVerdict?: { granted: boolean; judgeComment: string } | null;
   onAppeal?: () => Promise<void>;
   onWeighingDone?: (aftermath: RoundAftermath, quip: MascotQuip | null) => void;
+  mascotQuips?: MascotQuipPool | null;
   onContinue: () => void;
   copy: UiStrings;
 }
@@ -52,6 +53,7 @@ export function AftermathDossier({
   appealVerdict = null,
   onAppeal,
   onWeighingDone,
+  mascotQuips = null,
   onContinue,
   copy,
 }: AftermathDossierProps) {
@@ -69,15 +71,15 @@ export function AftermathDossier({
   onWeighingDoneRef.current = onWeighingDone;
 
   const quip: MascotQuip | null = useMemo(() => {
-    if (submission.tier === 'BURNED') return getMascotQuip('burned', locale);
+    if (submission.tier === 'BURNED') return getMascotQuip('burned', locale, mascotQuips);
     if (
       topTraps.length > 0 &&
       submission.canonicalAnswerId === topTraps[0].answerId
     ) {
-      return getMascotQuip('top1_trap', locale);
+      return getMascotQuip('top1_trap', locale, mascotQuips);
     }
-    if (submission.tier === 'GHOST') return getMascotQuip('seraph', locale);
-    if (aftermath.blitzBonus) return getMascotQuip('blitz_fast', locale);
+    if (submission.tier === 'GHOST') return getMascotQuip('seraph', locale, mascotQuips);
+    if (aftermath.blitzBonus) return getMascotQuip('blitz_fast', locale, mascotQuips);
     return null;
   }, [
     submission.tier,
@@ -85,6 +87,7 @@ export function AftermathDossier({
     topTraps,
     aftermath.blitzBonus,
     locale,
+    mascotQuips,
   ]);
 
   const quipRef = useRef(quip);
@@ -188,11 +191,11 @@ export function AftermathDossier({
             muted
             playsInline
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-75"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#140c24]/60 via-[#1b1433]/55 to-[#140c24]/80"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#140c24]/30 via-[#1b1433]/20 to-[#140c24]/50"
           />
         </>
       ) : null}
@@ -400,8 +403,8 @@ export function AftermathDossier({
         <div
           className={`animate-panel-enter relative mt-4 overflow-hidden rounded-xl border-2 p-3.5 shadow-[0_3px_0_#140c24] ${
             appealVerdict.granted
-              ? 'border-[#fcd34d] bg-[#2a210d]/90 text-[#fef3c7]'
-              : 'border-[#e13b45] bg-[#330d14]/90 text-[#fecdd3]'
+              ? 'border-[#fcd34d] bg-[#2a210d]/70 text-[#fef3c7]'
+              : 'border-[#e13b45] bg-[#330d14]/70 text-[#fecdd3]'
           }`}
         >
           <video
@@ -410,7 +413,7 @@ export function AftermathDossier({
             muted
             playsInline
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-65"
           />
           <div className="relative z-10 flex items-center gap-3">
             <HighJudgeMascotSvg
@@ -448,7 +451,7 @@ export function AftermathDossier({
       submission.tier === 'BURNED' &&
       submission.canonicalAnswerId === null &&
       submission.rawInput !== '[BLITZ_TIMEOUT]' ? (
-        <div className="animate-panel-enter relative mt-4 overflow-hidden rounded-xl border-2 border-[#67e8f9]/70 bg-[#102636]/90 p-3.5 shadow-[0_3px_0_#140c24]">
+        <div className="animate-panel-enter relative mt-4 overflow-hidden rounded-xl border-2 border-[#67e8f9]/70 bg-[#102636]/70 p-3.5 shadow-[0_3px_0_#140c24]">
           {appealLoading ? (
             <video
               src="/video/sud.mp4"
@@ -457,7 +460,7 @@ export function AftermathDossier({
               muted
               playsInline
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-70"
             />
           ) : null}
           <div className="relative z-10 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">

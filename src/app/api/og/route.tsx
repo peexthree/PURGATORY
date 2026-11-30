@@ -306,7 +306,6 @@ export async function GET(request: NextRequest) {
 
   const isInfernal = rankKey === 'BURN_NOTICE' || rankKey === 'COMPROMISED';
   const verdictColor = isInfernal ? '#E13B45' : '#F5C451';
-  const verdictBg = isInfernal ? '#2D0C10' : '#261E0A';
 
   return new ImageResponse(
     (
@@ -317,28 +316,69 @@ export async function GET(request: NextRequest) {
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          background: 'linear-gradient(180deg, #251C48 0%, #1B1433 52%, #271530 100%)',
+          position: 'relative',
+          background: isInfernal
+            ? 'radial-gradient(circle at 85% 15%, rgba(225, 59, 69, 0.28) 0%, transparent 48%), radial-gradient(circle at 12% 88%, rgba(251, 146, 60, 0.18) 0%, transparent 46%), linear-gradient(155deg, #160A16 0%, #0D0919 52%, #1C0B12 100%)'
+            : 'radial-gradient(circle at 85% 15%, rgba(103, 232, 249, 0.22) 0%, transparent 46%), radial-gradient(circle at 15% 88%, rgba(252, 211, 77, 0.18) 0%, transparent 48%), linear-gradient(155deg, #14102E 0%, #0B0818 55%, #19112A 100%)',
           color: '#FDF8EF',
-          padding: '52px',
+          padding: '44px 52px',
           fontFamily: isRu ? 'sans-serif' : 'monospace',
-          border: '8px solid #140C24',
         }}
       >
+        {/* Top Accent Strip */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: '6px',
+            display: 'flex',
+            background: isInfernal
+              ? 'linear-gradient(90deg, #FB4D58 0%, #FB923C 50%, #FCD34D 100%)'
+              : 'linear-gradient(90deg, #67E8F9 0%, #A78BFA 50%, #FCD34D 100%)',
+          }}
+        />
+
         {/* Top Judgment Header */}
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            borderBottom: '3px solid #433470',
-            paddingBottom: '24px',
+            borderBottom: '1.5px solid rgba(255, 255, 255, 0.12)',
+            paddingBottom: '20px',
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE', letterSpacing: '0.18em' }}>
-              {isRu ? 'РАЙ ИЛИ АД // СУДНЫЙ ДЕНЬ ДУШИ' : 'HEAVEN OR HELL // DAILY SOUL JUDGMENT'}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  fontSize: 15,
+                  fontWeight: 800,
+                  color: isInfernal ? '#FB923C' : '#67E8F9',
+                  letterSpacing: '0.2em',
+                }}
+              >
+                {isRu ? 'РАЙ ИЛИ АД · СУДНЫЙ ДЕНЬ ДУШИ' : 'HEAVEN OR HELL · DAILY SOUL TRIAL'}
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                  color: '#E2D9F3',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  letterSpacing: '0.08em',
+                }}
+              >
+                purga.pro
+              </div>
             </div>
-            <div style={{ display: 'flex', fontSize: 48, fontWeight: 800, marginTop: '8px', letterSpacing: '0.06em' }}>
+            <div style={{ display: 'flex', fontSize: 44, fontWeight: 800, marginTop: '6px', letterSpacing: '0.04em' }}>
               {isRu ? `ЧИСТИЛИЩЕ // СУД #${caseNum}` : `PURGATORY // TRIAL #${caseNum}`}
             </div>
           </div>
@@ -346,14 +386,17 @@ export async function GET(request: NextRequest) {
           <div
             style={{
               display: 'flex',
-              padding: '12px 24px',
-              borderRadius: '14px',
-              border: `3px solid ${verdictColor}`,
+              padding: '12px 26px',
+              borderRadius: '999px',
+              border: `2px solid ${verdictColor}`,
               color: verdictColor,
-              fontSize: 28,
+              fontSize: 26,
               fontWeight: 800,
               letterSpacing: '0.12em',
-              backgroundColor: verdictBg,
+              backgroundColor: isInfernal ? 'rgba(225, 59, 69, 0.16)' : 'rgba(245, 196, 81, 0.14)',
+              boxShadow: isInfernal
+                ? '0 0 28px rgba(225, 59, 69, 0.28)'
+                : '0 0 28px rgba(245, 196, 81, 0.22)',
             }}
           >
             {rankDisplay}
@@ -365,8 +408,7 @@ export async function GET(request: NextRequest) {
           style={{
             display: 'flex',
             justifyContent: 'space-between',
-            gap: '24px',
-            marginTop: '16px',
+            gap: '20px',
           }}
         >
           <div
@@ -374,16 +416,16 @@ export async function GET(request: NextRequest) {
               display: 'flex',
               flexDirection: 'column',
               flex: 1,
-              backgroundColor: '#241B44',
-              border: '3px solid #140C24',
-              borderRadius: '16px',
-              padding: '28px',
+              backgroundColor: 'rgba(255, 255, 255, 0.045)',
+              border: '1.5px solid rgba(252, 211, 77, 0.28)',
+              borderRadius: '18px',
+              padding: '22px 26px',
             }}
           >
-            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE' }}>
+            <div style={{ display: 'flex', fontSize: 15, fontWeight: 700, color: '#C2B8DE', letterSpacing: '0.14em' }}>
               {isRu ? 'БЛАГОДАТЬ' : 'CELESTIAL GRACE'}
             </div>
-            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#FCD34D', marginTop: '8px' }}>
+            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#FCD34D', marginTop: '6px', lineHeight: 1.05 }}>
               {score}
             </div>
           </div>
@@ -393,16 +435,16 @@ export async function GET(request: NextRequest) {
               display: 'flex',
               flexDirection: 'column',
               flex: 1,
-              backgroundColor: '#241B44',
-              border: '3px solid #140C24',
-              borderRadius: '16px',
-              padding: '28px',
+              backgroundColor: 'rgba(255, 255, 255, 0.045)',
+              border: '1.5px solid rgba(103, 232, 249, 0.28)',
+              borderRadius: '18px',
+              padding: '22px 26px',
             }}
           >
-            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE' }}>
+            <div style={{ display: 'flex', fontSize: 15, fontWeight: 700, color: '#C2B8DE', letterSpacing: '0.14em' }}>
               {isRu ? 'МЕСТО В МИРЕ' : 'MORTAL STANDING'}
             </div>
-            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#67E8F9', marginTop: '8px' }}>
+            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#67E8F9', marginTop: '6px', lineHeight: 1.05 }}>
               {isRu ? `ТОП ${top}%` : `TOP ${top}%`}
             </div>
           </div>
@@ -412,16 +454,16 @@ export async function GET(request: NextRequest) {
               display: 'flex',
               flexDirection: 'column',
               flex: 1,
-              backgroundColor: '#241B44',
-              border: '3px solid #140C24',
-              borderRadius: '16px',
-              padding: '28px',
+              backgroundColor: 'rgba(255, 255, 255, 0.045)',
+              border: '1.5px solid rgba(251, 77, 88, 0.30)',
+              borderRadius: '18px',
+              padding: '22px 26px',
             }}
           >
-            <div style={{ display: 'flex', fontSize: 18, color: '#C2B8DE' }}>
+            <div style={{ display: 'flex', fontSize: 15, fontWeight: 700, color: '#C2B8DE', letterSpacing: '0.14em' }}>
               {isRu ? 'ВЕС ГРЕХА' : 'SIN WEIGHT'}
             </div>
-            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#FB4D58', marginTop: '8px' }}>
+            <div style={{ display: 'flex', fontSize: 56, fontWeight: 800, color: '#FB4D58', marginTop: '6px', lineHeight: 1.05 }}>
               {threat}%
             </div>
           </div>
@@ -432,21 +474,32 @@ export async function GET(request: NextRequest) {
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px',
-            marginTop: '10px',
+            gap: '10px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', fontSize: 16, color: '#C2B8DE', letterSpacing: '0.16em' }}>
-              {isRu ? 'ТРАЕКТОРИЯ ДУШИ (БЕЗ СПОЙЛЕРОВ)' : '7-TRIAL SOUL TRAJECTORY (NO SPOILERS)'}
+            <div style={{ display: 'flex', fontSize: 14, fontWeight: 700, color: '#C2B8DE', letterSpacing: '0.16em' }}>
+              {isRu ? 'ТРАЕКТОРИЯ ДУШИ · БЕЗ СПОЙЛЕРОВ' : '7-TRIAL SOUL TRAJECTORY · SPOILER-FREE'}
             </div>
             {rarestPct ? (
-              <div style={{ display: 'flex', fontSize: 16, color: '#FCD34D', fontWeight: 700 }}>
-                {isRu ? `РЕДЧАЙШИЙ: ${rarestPct} — почти никто не назвал` : `RAREST PICK: ${rarestPct} — almost no one named it`}
+              <div
+                style={{
+                  display: 'flex',
+                  padding: '4px 12px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(252, 211, 77, 0.14)',
+                  border: '1px solid rgba(252, 211, 77, 0.35)',
+                  fontSize: 14,
+                  color: '#FCD34D',
+                  fontWeight: 700,
+                }}
+              >
+                {isRu ? `Редчайший ответ: ${rarestPct}` : `Rarest pick: ${rarestPct}`}
               </div>
             ) : null}
           </div>
-          <div style={{ display: 'flex', gap: '16px' }}>
+
+          <div style={{ display: 'flex', gap: '12px' }}>
             {patternRaw.map((code, idx) => {
               const clean = code.replace('*', '');
               const meta = TIER_META[clean] ?? TIER_META.C;
@@ -458,45 +511,48 @@ export async function GET(request: NextRequest) {
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    justifyContent: 'space-between',
                     flex: 1,
-                    height: '98px',
-                    backgroundColor: meta.bg,
-                    border: `3px solid ${meta.color}`,
+                    height: '92px',
+                    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                    border: `1.5px solid ${meta.color}`,
+                    borderTop: `5px solid ${meta.color}`,
                     borderRadius: '14px',
+                    padding: '10px 6px',
                     color: meta.color,
                   }}
                 >
-                  <div style={{ display: 'flex', fontSize: 14, opacity: 0.85 }}>
-                    #{idx + 1} {isOverdrive ? 'x2' : ''}
+                  <div style={{ display: 'flex', fontSize: 12, fontWeight: 700, opacity: 0.8 }}>
+                    0{idx + 1} {isOverdrive ? '· ×2' : ''}
                   </div>
-                  <div style={{ display: 'flex', fontSize: 26, fontWeight: 800, marginTop: '4px' }}>
+                  <div style={{ display: 'flex', fontSize: 28, fontWeight: 800, lineHeight: 1 }}>
                     {clean}
                   </div>
-                  <div style={{ display: 'flex', fontSize: 12, marginTop: '2px' }}>
+                  <div style={{ display: 'flex', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em' }}>
                     {isRu ? meta.labelRu : meta.labelEn}
                   </div>
                 </div>
               );
             })}
           </div>
+
           {dramaLine ? (
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                backgroundColor: '#16102A',
-                border: '2px solid #433470',
-                borderRadius: '10px',
+                backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: '12px',
                 padding: '10px 16px',
-                fontSize: 17,
+                fontSize: 16,
                 color: '#FDE68A',
               }}
             >
-              <div style={{ display: 'flex' }}>{dramaLine}</div>
+              <div style={{ display: 'flex', fontWeight: 600 }}>{dramaLine}</div>
               {playerName && heavenLvl ? (
-                <div style={{ display: 'flex', color: '#67E8F9', fontSize: 15 }}>
+                <div style={{ display: 'flex', color: '#67E8F9', fontSize: 14, fontWeight: 700 }}>
                   {isRu
                     ? `@${playerName} · ${heavenLvl}-е Небо`
                     : `@${playerName} · ${heavenLvl}th Heaven`}
@@ -512,18 +568,18 @@ export async function GET(request: NextRequest) {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            fontSize: 18,
+            fontSize: 16,
             color: '#C2B8DE',
-            borderTop: '3px solid #433470',
-            paddingTop: '18px',
+            borderTop: '1.5px solid rgba(255, 255, 255, 0.12)',
+            paddingTop: '14px',
           }}
         >
-          <div style={{ display: 'flex' }}>
-            {isRu ? 'ВОЗВЫСЬСЯ НАД ТОЛПОЙ // ИЗБЕГИ ПЕКЛА' : 'RISE ABOVE THE CROWD // ESCAPE INFERNO'}
+          <div style={{ display: 'flex', fontWeight: 700, letterSpacing: '0.08em' }}>
+            {isRu ? 'ПЕРЕХИТРИ ТОЛПУ НА PURGA.PRO' : 'OUTTHINK THE CROWD AT PURGA.PRO'}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ display: 'flex', width: '48px', height: '16px', borderRadius: '6px', backgroundColor: '#FB4D58' }} />
-            <div style={{ display: 'flex', width: '96px', height: '16px', borderRadius: '6px', backgroundColor: '#FCD34D' }} />
+            <div style={{ display: 'flex', width: '36px', height: '10px', borderRadius: '999px', backgroundColor: '#67E8F9' }} />
+            <div style={{ display: 'flex', width: '72px', height: '10px', borderRadius: '999px', backgroundColor: '#FCD34D' }} />
           </div>
         </div>
       </div>

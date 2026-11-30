@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { QUIP_EVENTS, type MascotQuipPool } from './quips';
 import type {
   CurationAction,
   GeneratedDailySetInput,
@@ -286,6 +287,7 @@ export interface DailyDispatchResult {
   motto: { en: string; ru: string };
   oracleTip: { en: string; ru: string };
   yesterdayDigest: { en: string; ru: string };
+  mascotQuips: MascotQuipPool;
 }
 
 export async function generateDailyDispatchWithGemini(params: {
@@ -294,10 +296,27 @@ export async function generateDailyDispatchWithGemini(params: {
   statsSummary: string;
 }): Promise<DailyDispatchResult> {
   const prompt = `You are the AI Oracle for "PURGATORY // ЧИСТИЛИЩЕ" (players outthink the crowd by finding rare valid answers under a 30s Blitz timer).
-Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
+Generate a Daily Dispatch in BOTH natural English and natural Russian:
 1) "motto": Short memorable phrase or psychological insight for the top banner (max 110 chars each).
 2) "oracleTip": Tactical tip for today's trial theme "${params.themeEn}" / "${params.themeRu}" without spoilers (max 140 chars each).
-3) "yesterdayDigest": Witty 1-2 sentence commentary on recent crowd telemetry: ${params.statsSummary} (max 180 chars each).`;
+3) "yesterdayDigest": Witty 1-2 sentence commentary on recent crowd telemetry: ${params.statsSummary} (max 180 chars each).
+4) "mascotQuips": One fresh, lively, witty 1-sentence reaction (max 95 chars each, no quotes) for each mascot event:
+   - overdrive_armed (Devil taunting when player arms 2x Faith)
+   - top1_trap (Devil laughing when player picks the #1 obvious crowd trap)
+   - seraph (Angel praising a super-rare <5% answer)
+   - fuzzy (Angel forgiving a typo and asking for confirmation)
+   - burned (Devil teasing an invalid/burned answer)
+   - bargain (Devil sealing a deal for Divine Sight hints)
+   - blitz_fast (Angel praising a fast <5s Blitz answer)`;
+
+  const quipPairSchema = {
+    type: 'object',
+    properties: {
+      en: { type: 'string' },
+      ru: { type: 'string' },
+    },
+    required: ['en', 'ru'],
+  };
 
   const schema = {
     type: 'object',
@@ -308,8 +327,29 @@ Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
       oracleTipRu: { type: 'string' },
       digestEn: { type: 'string' },
       digestRu: { type: 'string' },
+      mascotQuips: {
+        type: 'object',
+        properties: {
+          overdrive_armed: quipPairSchema,
+          top1_trap: quipPairSchema,
+          seraph: quipPairSchema,
+          fuzzy: quipPairSchema,
+          burned: quipPairSchema,
+          bargain: quipPairSchema,
+          blitz_fast: quipPairSchema,
+        },
+        required: QUIP_EVENTS,
+      },
     },
-    required: ['mottoEn', 'mottoRu', 'oracleTipEn', 'oracleTipRu', 'digestEn', 'digestRu'],
+    required: [
+      'mottoEn',
+      'mottoRu',
+      'oracleTipEn',
+      'oracleTipRu',
+      'digestEn',
+      'digestRu',
+      'mascotQuips',
+    ],
   };
 
   const parsed = await generateStructuredJson<{
@@ -319,9 +359,23 @@ Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
     oracleTipRu?: string;
     digestEn?: string;
     digestRu?: string;
+    mascotQuips?: Record<string, { en?: string; ru?: string }>;
   }>(prompt, schema);
   if (!parsed.mottoEn || !parsed.mottoRu) {
     throw new Error('Gemini daily dispatch missing motto fields');
+  }
+
+  const mascotQuips: MascotQuipPool = {};
+  for (const event of QUIP_EVENTS) {
+    const item = parsed.mascotQuips?.[event];
+    const en = item?.en?.trim().slice(0, 110);
+    const ru = item?.ru?.trim().slice(0, 110);
+    if (en || ru) {
+      mascotQuips[event] = {
+        en: en ? [en] : [],
+        ru: ru ? [ru] : [],
+      };
+    }
   }
 
   return {
@@ -337,6 +391,7 @@ Generate a 3-in-1 Daily Dispatch in BOTH natural English and natural Russian:
       en: (parsed.digestEn ?? '').trim().slice(0, 220),
       ru: (parsed.digestRu ?? '').trim().slice(0, 220),
     },
+    mascotQuips,
   };
 }
 

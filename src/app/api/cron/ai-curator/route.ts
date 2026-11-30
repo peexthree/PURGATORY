@@ -6,6 +6,7 @@ import {
   generateNextDailySetWithGemini,
   type DailyDispatchResult,
 } from '@/lib/gemini-curator';
+import { mergeMascotQuipPool, parseMascotQuipPool } from '@/lib/quips';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -138,6 +139,21 @@ export async function GET(req: NextRequest) {
   const runDispatch = async () => {
     if (taskFilter && taskFilter !== 'dispatch') return;
     try {
+      // Rate-limit guard: only refresh daily dispatch + mascot quips once per UTC day unless forced
+      if (!force) {
+        const existingRaw = await repo.getAppSetting('daily_motto').catch(() => null);
+        if (existingRaw) {
+          try {
+            const parsed = JSON.parse(existingRaw) as { updatedAt?: string };
+            if (parsed.updatedAt?.slice(0, 10) === todayUtc) {
+              return;
+            }
+          } catch {
+            // proceed if malformed
+          }
+        }
+      }
+
       const todaySet = await repo.getDailySetForDate(todayUtc);
       const stats = todaySet
         ? await repo.getGlobalDailyStats(todaySet.id, 'ru').catch(() => null)
@@ -166,6 +182,16 @@ export async function GET(req: NextRequest) {
           updatedAt: new Date().toISOString(),
         }),
       );
+
+      // Append new Gemini-generated mascot quips to the rolling DB pool (max 16 per event/locale)
+      const existingQuipsRaw = await repo.getAppSetting('mascot_quips').catch(() => null);
+      const mergedQuips = mergeMascotQuipPool(
+        parseMascotQuipPool(existingQuipsRaw),
+        dispatch.mascotQuips,
+        16,
+      );
+      await repo.setAppSetting('mascot_quips', JSON.stringify(mergedQuips));
+
       summary.dailyMotto = dispatch.motto;
       summary.dailyDispatch = dispatch;
     } catch (err) {

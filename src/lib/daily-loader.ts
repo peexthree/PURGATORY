@@ -10,6 +10,7 @@ import type {
   RoundSubmission,
 } from '@/db/types';
 import { getUtcDateString } from './engine';
+import { parseMascotQuipPool, type MascotQuipPool } from './quips';
 
 export interface DailyQuestionDto {
   id: number;
@@ -47,6 +48,7 @@ export interface DailyApiPayload {
   nextResetUtc: string;
   dailyMotto?: { en: string; ru: string } | null;
   dailyDispatch?: DailyDispatchDto | null;
+  mascotQuips?: MascotQuipPool | null;
 }
 
 export function getNextUtcMidnightIso(now: Date = new Date()): string {
@@ -94,10 +96,11 @@ export async function loadPublicDailyPayload(
   try {
     const repo = getGameRepository();
     const todayUtc = getUtcDateString();
-    const [todaySet, allSets, rawMotto] = await Promise.all([
+    const [todaySet, allSets, rawMotto, rawMascotQuips] = await Promise.all([
       repo.getDailySetForDate(todayUtc),
       repo.getAllPublishedSets(),
       repo.getAppSetting('daily_motto').catch(() => null),
+      repo.getAppSetting('mascot_quips').catch(() => null),
     ]);
 
     if (!todaySet || allSets.length === 0) return null;
@@ -118,6 +121,7 @@ export async function loadPublicDailyPayload(
     );
     const answersByQuestionId = new Map<number, CanonicalAnswer[]>(answersEntries);
     const { dailyMotto, dailyDispatch } = parseDailyMotto(rawMotto);
+    const mascotQuips = parseMascotQuipPool(rawMascotQuips);
 
     const placeholderSession: PlayerSession = {
       id: 0,
@@ -166,6 +170,7 @@ export async function loadPublicDailyPayload(
       nextResetUtc: getNextUtcMidnightIso(),
       dailyMotto,
       dailyDispatch,
+      mascotQuips,
     };
   } catch (err) {
     console.error('[loadPublicDailyPayload]', err);
