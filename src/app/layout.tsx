@@ -39,7 +39,22 @@ export const metadata: Metadata = {
     title: 'PURGATORY // ЧИСТИЛИЩЕ',
     description:
       '7 daily trials between Heaven and Hell. Outthink the mortal crowd.',
-    images: ['/api/og?case=001&rank=PHANTOM&score=8950&top=3&threat=12&pattern=G,S,C,G*,S,G,G'],
+    type: 'website',
+    images: [
+      {
+        url: '/art/og.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'PURGATORY // ЧИСТИЛИЩЕ',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'PURGATORY // ЧИСТИЛИЩЕ',
+    description:
+      '7 daily trials between Heaven and Hell. Outthink the mortal crowd.',
+    images: ['/art/og.jpg'],
   },
 };
 

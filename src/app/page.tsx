@@ -124,8 +124,7 @@ export async function generateMetadata({
     const title = 'ЧИСТИЛИЩЕ // PURGATORY — Суд дня между Раем и Адом';
     const description =
       '7 ежедневных испытаний между 7-м Небом и Пеклом. Редкие ответы возносят душу, а очевидные ловушки толпы тянут вниз.';
-    const ogImageUrl =
-      '/api/og?case=001&rank=PHANTOM&score=8950&top=3&threat=12&pattern=G,S,C,G*,S,G,G&lang=ru';
+    const ogImageUrl = '/art/og.jpg';
 
     return {
       title,
