@@ -1183,22 +1183,39 @@ export function RedactedGame({
 
   return (
     <div className="relative min-h-dvh w-full overflow-x-hidden">
-      {/* Atmospheric Heaven & Hell Backdrop Artwork */}
+      {/* Atmospheric Full-Screen Purgatory Backdrop */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/art/bg-heaven-top.png"
+          src="/art/background.webp"
           alt=""
-          className="bg-heaven-fade absolute inset-x-0 top-0 h-52 w-full object-cover object-top opacity-75 sm:h-72 sm:opacity-85"
+          className="h-full w-full object-cover object-center opacity-85"
         />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/art/bg-hell-bottom.png"
-          alt=""
-          className="bg-hell-fade absolute inset-x-0 bottom-0 h-48 w-full object-cover object-bottom opacity-75 sm:h-64 sm:opacity-85"
+        <div
+          className="absolute inset-0 transition-opacity duration-700"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 45%, rgba(27, 20, 51, 0.58) 0%, rgba(20, 12, 36, 0.72) 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-x-0 top-0 h-64 transition-opacity duration-700"
+          style={{
+            opacity: Math.max(0.15, 0.75 - ((data?.session.threatLevel ?? 0) / 100) * 0.6),
+            background:
+              'linear-gradient(180deg, rgba(103, 232, 249, 0.16) 0%, rgba(252, 211, 77, 0.08) 45%, transparent 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-x-0 bottom-0 h-64 transition-opacity duration-700"
+          style={{
+            opacity: Math.min(0.85, 0.2 + ((data?.session.threatLevel ?? 0) / 100) * 0.65),
+            background:
+              'linear-gradient(0deg, rgba(251, 77, 88, 0.28) 0%, rgba(225, 59, 69, 0.1) 45%, transparent 100%)',
+          }}
         />
       </div>
 
