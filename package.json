@@ -9,7 +9,7 @@
     "seed": "tsx src/db/seed.ts",
     "curate": "tsx src/db/curate-unmatched.ts",
     "stats": "tsx src/db/analytics-report.ts",
-    "test": "tsx --test tests/engine.test.ts"
+    "test": "tsx --test tests/engine.test.ts tests/matching.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

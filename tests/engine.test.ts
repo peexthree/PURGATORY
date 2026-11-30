@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { NextRequest } from 'next/server';
 import type { CanonicalAnswer } from '../src/db/types';
+import { BASE_RELEASE_DATE_UTC, SEED_DAILY_CASES, addUtcDays } from '../src/db/seed-data';
 import { SqliteGameRepository } from '../src/db/sqlite-repository';
 import {
   BAYESIAN_ALPHA,
@@ -312,6 +313,7 @@ test('SqliteGameRepository logs unmatched inputs and tracks fuzzy prompt counts'
   const repo = new SqliteGameRepository();
   try {
     await repo.ensureInitialized();
+    repo.reseedMissingCases(SEED_DAILY_CASES, BASE_RELEASE_DATE_UTC, addUtcDays);
 
     const sets = await repo.getAllPublishedSets();
     assert.equal(sets.length, 30);
@@ -351,6 +353,7 @@ test('API routes enforce zero-leakage, single Intercept, fuzzy brute-force cap, 
   const { getGameRepository } = await import('../src/db');
   const sharedRepo = getGameRepository() as SqliteGameRepository;
   sharedRepo.close();
+  sharedRepo.reseedMissingCases(SEED_DAILY_CASES, BASE_RELEASE_DATE_UTC, addUtcDays);
 
   try {
     const anonId = 'api-security-uuid-999';
@@ -600,6 +603,7 @@ test('Ghost Duel, Streamer vs Chat, High Court Appeal, and Dynamic Titles work e
 
   try {
     await sharedRepo.ensureInitialized();
+    sharedRepo.reseedMissingCases(SEED_DAILY_CASES, BASE_RELEASE_DATE_UTC, addUtcDays);
     const { NextRequest } = await import('next/server');
     const { GET: getDaily } = await import('../src/app/api/daily/route');
     const { POST: postSubmit } = await import('../src/app/api/submit/route');

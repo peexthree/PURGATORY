@@ -1,6 +1,10 @@
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 
+const OG_IMAGE_HEADERS = {
+  'Cache-Control': 'public, immutable, s-maxage=86400, max-age=86400',
+};
+
 const TIER_META: Record<
   string,
   { color: string; bg: string; labelEn: string; labelRu: string }
@@ -125,7 +129,7 @@ export async function GET(request: NextRequest) {
           </div>
         </div>
       ),
-      { width: 1200, height: 630 },
+      { width: 1200, height: 630, headers: OG_IMAGE_HEADERS },
     );
   }
 
@@ -283,6 +287,7 @@ export async function GET(request: NextRequest) {
       {
         width: 1200,
         height: 630,
+        headers: OG_IMAGE_HEADERS,
       },
     );
   }
@@ -526,6 +531,7 @@ export async function GET(request: NextRequest) {
     {
       width: 1200,
       height: 630,
+      headers: OG_IMAGE_HEADERS,
     },
   );
 }

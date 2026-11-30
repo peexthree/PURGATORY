@@ -1,22 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type {
   AccountProfileSummary,
-  AgentRank,
   DailySet,
   EarnedTitleRecord,
   GhostDuelRecord,
   GlobalDailyStats,
   InterceptHint,
   Locale,
-  PlayerSession,
   RoomState,
   RoundAftermath,
-  RoundSubmission,
   StreamerRoundPhase,
 } from '@/db/types';
+import type { DailyApiPayload } from '@/lib/daily-loader';
 import { UI_COPY } from '@/lib/i18n';
 import type { FuzzySuggestion } from '@/lib/matching';
 import { soundFx } from '@/lib/sound';
@@ -38,22 +37,43 @@ import {
   type LocalProfile,
 } from '@/lib/storage';
 import { ArrowLeft, BarChart3, Clock, Flame, Play, Trophy, Users } from 'lucide-react';
-import { AftermathDossier } from './AftermathDossier';
 import { CollapsibleWindow } from './CollapsibleWindow';
 import { DossierDialog } from './DossierDialog';
-import { FinalDossierReport } from './FinalDossierReport';
-import { GlobalInsightsDashboard } from './GlobalInsightsDashboard';
 import { InterrogationConsole } from './InterrogationConsole';
-import { LeaderboardPanel } from './LeaderboardPanel';
 import { PurgatoryLoader } from './PurgatoryLoader';
 import { PurgatoryRealmBar } from './PurgatoryRealmBar';
-import { RoomLobbyDialog, type StreamerRoomState } from './RoomLobbyDialog';
+import type { StreamerRoomState } from './RoomLobbyDialog';
 import { TIER_STYLES, TierIcon } from './TierBadge';
+
+const AftermathDossier = dynamic(
+  () => import('./AftermathDossier').then((m) => m.AftermathDossier),
+  { ssr: false },
+);
+const FinalDossierReport = dynamic(
+  () => import('./FinalDossierReport').then((m) => m.FinalDossierReport),
+  { ssr: false },
+);
+const GlobalInsightsDashboard = dynamic(
+  () =>
+    import('./GlobalInsightsDashboard').then((m) => m.GlobalInsightsDashboard),
+  { ssr: false },
+);
+const LeaderboardPanel = dynamic(
+  () => import('./LeaderboardPanel').then((m) => m.LeaderboardPanel),
+  { ssr: false },
+);
+const RoomLobbyDialog = dynamic(
+  () => import('./RoomLobbyDialog').then((m) => m.RoomLobbyDialog),
+  { ssr: false },
+);
 import {
   BookOfFatesIcon,
   BrandScalesIcon,
+  CrowdSinnersIcon,
+  EndlessFlameIcon,
   GhostDuelCrestSvg,
   GhostDuelSwordsIcon,
+  MascotDevilMiniIcon,
   OracleStatsIcon,
   ProphetOracleIcon,
   ReliquaryChestIcon,
@@ -65,52 +85,31 @@ import {
   SoulKeyGoogleIcon,
   StreakFlameIcon,
   TacticWingsX2Icon,
+  TierAngelicIcon,
+  TierPilgrimIcon,
   TitleRibbonProphetSvg,
   TitleRibbonSecretKeeperSvg,
+  VerdictCrownIcon,
 } from './icons';
 
-interface DailyQuestionDto {
-  id: number;
-  roundIndex: number;
-  prompt: string;
-  hint: string;
-  categoryType: string;
-  answerPoolSize?: number;
-  totalAttempts?: number;
+export interface RedactedGameProps {
+  initialDaily?: DailyApiPayload | null;
+  initialLocale?: Locale;
 }
 
-interface CaseOptionDto {
-  caseNumber: number;
-  themeEn: string;
-  themeRu: string;
-  isTodayDaily: boolean;
-}
-
-interface DailyApiPayload {
-  dailySet: DailySet & { isTodayDaily: boolean };
-  todayCaseNumber: number;
-  availableCases: CaseOptionDto[];
-  questions: DailyQuestionDto[];
-  session: PlayerSession;
-  submissions: RoundSubmission[];
-  aftermathByRound: Record<number, RoundAftermath>;
-  activeIntercept: InterceptHint | null;
-  percentile: number | null;
-  agentRank: AgentRank | null;
-  nextResetUtc: string;
-  dailyMotto?: { en: string; ru: string } | null;
-  dailyDispatch?: {
-    oracleTip?: { en: string; ru: string };
-    yesterdayDigest?: { en: string; ru: string };
-  } | null;
-}
-
-export function RedactedGame() {
+export function RedactedGame({
+  initialDaily = null,
+  initialLocale,
+}: RedactedGameProps) {
   const [profile, setProfile] = useState<LocalProfile | null>(null);
-  const [selectedCaseNumber, setSelectedCaseNumber] = useState<number | null>(null);
-  const [data, setData] = useState<DailyApiPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [selectedCaseNumber, setSelectedCaseNumber] = useState<number | null>(
+    initialDaily?.dailySet.caseNumber ?? null,
+  );
+  const [data, setData] = useState<DailyApiPayload | null>(initialDaily);
+  const [loading, setLoading] = useState(!initialDaily);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const dataRef = useRef<DailyApiPayload | null>(initialDaily);
+  dataRef.current = data;
 
   const [pendingAftermath, setPendingAftermath] = useState<RoundAftermath | null>(
     null,
@@ -257,7 +256,14 @@ export function RedactedGame() {
 
   const fetchCaseState = useCallback(
     async (anonId: string, locale: Locale, caseNum: number | null) => {
-      setLoading(true);
+      const currentData = dataRef.current;
+      const switchingCase =
+        currentData !== null &&
+        caseNum !== null &&
+        currentData.dailySet.caseNumber !== caseNum;
+      if (!currentData || switchingCase) {
+        setLoading(true);
+      }
       setLoadError(null);
       setPendingAftermath(null);
       setFuzzySuggestions(null);
@@ -401,7 +407,7 @@ export function RedactedGame() {
     return () => window.clearInterval(id);
   }, [data?.nextResetUtc]);
 
-  const locale: Locale = profile?.locale ?? 'en';
+  const locale: Locale = profile?.locale ?? initialLocale ?? 'en';
   const copy = UI_COPY[locale];
   const muted = profile?.muted ?? false;
 
@@ -2341,10 +2347,13 @@ export function RedactedGame() {
           {/* Light & Abyss Achievements + Endless Record */}
           <div className="cel-subcard rounded-xl p-3">
             <div className="flex items-center justify-between">
-              <span className="font-mono-tech text-[10px] font-bold tracking-[0.12em] text-[#67e8f9] uppercase">
-                {locale === 'ru'
-                  ? '⚖️ ПЕЧАТИ СВЕТА И БЕЗДНЫ'
-                  : '⚖️ SEALS OF LIGHT & ABYSS'}
+              <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.12em] text-[#67e8f9] uppercase">
+                <BrandScalesIcon size={14} />
+                <span>
+                  {locale === 'ru'
+                    ? 'ПЕЧАТИ СВЕТА И БЕЗДНЫ'
+                    : 'SEALS OF LIGHT & ABYSS'}
+                </span>
               </span>
               {(profile?.endlessBestRounds ?? 0) > 0 ? (
                 <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-bold text-[#fb4d58]">
@@ -2376,8 +2385,21 @@ export function RedactedGame() {
                         : 'border-[#433470]/40 bg-[#140e27]/60 text-[#9e97ad]/60'
                     }`}
                   >
-                    <div className="font-bold">
-                      {ach.icon} {locale === 'ru' ? ach.titleRu : ach.titleEn}
+                    <div className="flex items-center gap-1.5 font-bold">
+                      {ach.id === 'pilgrim_3' ? (
+                        <TierPilgrimIcon size={15} />
+                      ) : ach.id === 'guardian_pure' ? (
+                        <TierAngelicIcon size={15} />
+                      ) : ach.id === 'archangel_rank' ? (
+                        <VerdictCrownIcon size={15} />
+                      ) : ach.id === 'crowd_favorite' ? (
+                        <CrowdSinnersIcon size={15} />
+                      ) : ach.id === 'sold_soul' ? (
+                        <MascotDevilMiniIcon size={15} />
+                      ) : (
+                        <EndlessFlameIcon size={15} />
+                      )}
+                      <span>{locale === 'ru' ? ach.titleRu : ach.titleEn}</span>
                     </div>
                     <div className="text-[10px] opacity-85">
                       {locale === 'ru' ? ach.descRu : ach.descEn}
@@ -2675,25 +2697,27 @@ export function RedactedGame() {
           </div>
         ) : null}
       </DossierDialog>
-      <RoomLobbyDialog
-        open={roomOpen}
-        onClose={() => setRoomOpen(false)}
-        room={activeRoom}
-        anonId={profile?.anonId ?? null}
-        locale={locale}
-        caseNumber={data?.dailySet.caseNumber ?? 1}
-        onCreateRoom={handleCreateRoom}
-        onCreateStreamerRoom={handleCreateStreamerRoom}
-        onStreamerPhase={handleStreamerPhase}
-        onStreamerVote={handleStreamerVote}
-        onStreamerAnswer={handleStreamerAnswer}
-        onJoinRoom={handleJoinRoom}
-        onToggleReady={handleToggleReady}
-        onStartRoom={handleStartRoom}
-        onLeaveRoom={handleLeaveRoom}
-        roomError={roomError}
-        roomLoading={roomLoading}
-      />
+      {roomOpen ? (
+        <RoomLobbyDialog
+          open={roomOpen}
+          onClose={() => setRoomOpen(false)}
+          room={activeRoom}
+          anonId={profile?.anonId ?? null}
+          locale={locale}
+          caseNumber={data?.dailySet.caseNumber ?? 1}
+          onCreateRoom={handleCreateRoom}
+          onCreateStreamerRoom={handleCreateStreamerRoom}
+          onStreamerPhase={handleStreamerPhase}
+          onStreamerVote={handleStreamerVote}
+          onStreamerAnswer={handleStreamerAnswer}
+          onJoinRoom={handleJoinRoom}
+          onToggleReady={handleToggleReady}
+          onStartRoom={handleStartRoom}
+          onLeaveRoom={handleLeaveRoom}
+          roomError={roomError}
+          roomLoading={roomLoading}
+        />
+      ) : null}
       </div>
     </div>
   );

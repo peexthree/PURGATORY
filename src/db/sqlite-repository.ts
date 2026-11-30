@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { BASE_RELEASE_DATE_UTC, SEED_DAILY_CASES, addUtcDays } from './seed-data';
+import type { SeedDailyCase } from './datasets/types';
 import {
   BAYESIAN_ALPHA,
   computeEffectivePopularity,
@@ -74,7 +74,6 @@ export class SqliteGameRepository implements GameRepository {
     this.initPromise = (async () => {
       const db = this.getDb();
       this.createSchema(db);
-      this.seedIfEmpty(db);
     })();
     return this.initPromise;
   }
@@ -298,22 +297,22 @@ export class SqliteGameRepository implements GameRepository {
     }
   }
 
-  private seedIfEmpty(db: DatabaseSync): void {
-    const existing = db
-      .prepare('SELECT COUNT(*) as cnt FROM daily_sets')
-      .get() as { cnt: number };
-    if (existing.cnt > 0) return;
-
-    this.reseedAll(db);
-  }
-
-  public reseedMissingCases(): { insertedCases: number; insertedAnswers: number } {
+  public reseedMissingCases(
+    cases: SeedDailyCase[],
+    baseReleaseDateUtc: string,
+    addDaysFn: (base: string, offset: number) => string,
+  ): { insertedCases: number; insertedAnswers: number } {
     const db = this.getDb();
     this.createSchema(db);
-    return this.reseedAll(db);
+    return this.reseedAll(db, cases, baseReleaseDateUtc, addDaysFn);
   }
 
-  private reseedAll(db: DatabaseSync): {
+  private reseedAll(
+    db: DatabaseSync,
+    cases: SeedDailyCase[],
+    baseReleaseDateUtc: string,
+    addDaysFn: (base: string, offset: number) => string,
+  ): {
     insertedCases: number;
     insertedAnswers: number;
   } {
@@ -343,8 +342,8 @@ export class SqliteGameRepository implements GameRepository {
 
     db.exec('BEGIN IMMEDIATE;');
     try {
-      for (const dailyCase of SEED_DAILY_CASES) {
-        const dateUtc = addUtcDays(BASE_RELEASE_DATE_UTC, dailyCase.dayOffset);
+      for (const dailyCase of cases) {
+        const dateUtc = addDaysFn(baseReleaseDateUtc, dailyCase.dayOffset);
         const setRes = insertSet.run(
           dailyCase.caseNumber,
           dateUtc,
@@ -491,7 +490,7 @@ export class SqliteGameRepository implements GameRepository {
       .prepare('SELECT * FROM daily_sets WHERE published = 1 ORDER BY case_number ASC')
       .all() as Record<string, unknown>[];
     if (all.length === 0) return null;
-    const baseMs = Date.parse(BASE_RELEASE_DATE_UTC);
+    const baseMs = Date.parse(String(all[0]?.date_utc ?? '2026-11-29'));
     const targetMs = Date.parse(dateUtc);
     const dayDiff = Math.round((targetMs - baseMs) / 86_400_000);
     const idx = ((dayDiff % all.length) + all.length) % all.length;

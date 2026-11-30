@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { RedactedGame } from '@/components/RedactedGame';
+import type { Locale } from '@/db/types';
+import { loadPublicDailyPayload } from '@/lib/daily-loader';
 
 type HomePageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -146,6 +148,19 @@ export async function generateMetadata({
   return {};
 }
 
-export default function HomePage() {
-  return <RedactedGame />;
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const params = await searchParams;
+  const langParam = firstParam(params.lang);
+  const caseParam = Number(firstParam(params.case));
+  const initialLocale: Locale = langParam === 'ru' ? 'ru' : 'en';
+  const requestedCase =
+    Number.isInteger(caseParam) && caseParam > 0 ? caseParam : null;
+  const initialDaily = await loadPublicDailyPayload(initialLocale, requestedCase);
+
+  return (
+    <RedactedGame
+      initialDaily={initialDaily}
+      initialLocale={langParam === 'ru' || langParam === 'en' ? initialLocale : undefined}
+    />
+  );
 }

@@ -102,7 +102,9 @@ export function DossierDialog({
             <ActionCloseIcon size={28} />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        {open ? (
+          <div className="overflow-y-auto px-5 py-4">{children}</div>
+        ) : null}
       </div>
     </dialog>
   );

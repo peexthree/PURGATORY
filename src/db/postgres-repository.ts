@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { BASE_RELEASE_DATE_UTC, SEED_DAILY_CASES, addUtcDays } from './seed-data';
+import type { SeedDailyCase } from './datasets/types';
 import {
   computeEffectivePopularity,
   computeSoulPosPct,
@@ -257,16 +257,13 @@ export class PostgresGameRepository implements GameRepository {
 
   private async initializeAndSeed(): Promise<void> {
     await this.pool.query(SCHEMA_SQL);
-    const { rows } = await this.pool.query<{ cnt: string }>(
-      'SELECT COUNT(*)::text AS cnt FROM daily_sets',
-    );
-    const count = Number(rows[0]?.cnt ?? 0);
-    if (count < SEED_DAILY_CASES.length) {
-      await this.seedDatabase();
-    }
   }
 
-  async seedDatabase(): Promise<{ insertedCases: number; insertedAnswers: number }> {
+  async seedDatabase(
+    cases: SeedDailyCase[],
+    baseReleaseDateUtc: string,
+    addDaysFn: (base: string, offset: number) => string,
+  ): Promise<{ insertedCases: number; insertedAnswers: number }> {
     const client = await this.pool.connect();
     let insertedCases = 0;
     let insertedAnswers = 0;
@@ -274,8 +271,8 @@ export class PostgresGameRepository implements GameRepository {
     try {
       await client.query('BEGIN');
 
-      for (const dailyCase of SEED_DAILY_CASES) {
-        const dateUtc = addUtcDays(BASE_RELEASE_DATE_UTC, dailyCase.dayOffset);
+      for (const dailyCase of cases) {
+        const dateUtc = addDaysFn(baseReleaseDateUtc, dailyCase.dayOffset);
         const setInsert = await client.query<{ id: number }>(
           `INSERT INTO daily_sets (case_number, date_utc, theme_en, theme_ru, published)
            VALUES ($1, $2, $3, $4, TRUE)
@@ -454,7 +451,7 @@ export class PostgresGameRepository implements GameRepository {
       'SELECT * FROM daily_sets WHERE published = TRUE ORDER BY case_number ASC',
     );
     if (all.rows.length === 0) return null;
-    const baseMs = Date.parse(BASE_RELEASE_DATE_UTC);
+    const baseMs = Date.parse(String(all.rows[0]?.date_utc ?? '2026-11-29'));
     const targetMs = Date.parse(dateUtc);
     const dayDiff = Math.round((targetMs - baseMs) / 86_400_000);
     const idx = ((dayDiff % all.rows.length) + all.rows.length) % all.rows.length;

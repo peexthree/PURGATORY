@@ -7,6 +7,7 @@ import {
   ActionCheckIcon,
   ActionCopyIcon,
   ChatTrapCageIcon,
+  MascotDevilMiniIcon,
   RoomLeaveIcon,
   RoomSoulsIcon,
   RoomStartIcon,
@@ -313,14 +314,26 @@ export function RoomLobbyDialog({
                         : 'border-[#e13b45] bg-[#330d14]/90 text-[#fecdd3]'
                     }`}
                   >
-                    <div className="font-mono-tech text-xs font-extrabold uppercase">
-                      {room.streamerVerdict.streamerWon
-                        ? locale === 'ru'
-                          ? '👑 СТРИМЕР ПЕРЕИГРАЛ ЧАТ!'
-                          : '👑 STREAMER OUTSMARTED CHAT!'
-                        : locale === 'ru'
-                          ? '😈 ЧАТ ПОЙМАЛ СТРИМЕРА!'
-                          : '😈 CHAT TRAPPED THE STREAMER!'}
+                    <div className="font-mono-tech flex items-center gap-1.5 text-xs font-extrabold uppercase">
+                      {room.streamerVerdict.streamerWon ? (
+                        <>
+                          <VerdictCrownIcon size={16} />
+                          <span>
+                            {locale === 'ru'
+                              ? 'СТРИМЕР ПЕРЕИГРАЛ ЧАТ!'
+                              : 'STREAMER OUTSMARTED CHAT!'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <MascotDevilMiniIcon size={16} />
+                          <span>
+                            {locale === 'ru'
+                              ? 'ЧАТ ПОЙМАЛ СТРИМЕРА!'
+                              : 'CHAT TRAPPED THE STREAMER!'}
+                          </span>
+                        </>
+                      )}
                     </div>
                     <div className="mt-1 text-xs">
                       {locale === 'ru' ? 'Ответ стримера: ' : 'Streamer pick: '}

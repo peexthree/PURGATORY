@@ -113,9 +113,7 @@ function generateAnonId(): string {
 }
 
 function detectInitialLocale(): Locale {
-  if (typeof navigator === 'undefined') return 'en';
-  const lang = navigator.language.toLowerCase();
-  return lang.startsWith('ru') ? 'ru' : 'en';
+  return 'en';
 }
 
 export function loadLocalProfile(): LocalProfile {
