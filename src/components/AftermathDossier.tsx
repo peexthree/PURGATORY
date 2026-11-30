@@ -65,6 +65,7 @@ export function AftermathDossier({
       : null;
 
   const [weighingDone, setWeighingDone] = useState(false);
+  const [videoEnded, setVideoEnded] = useState(false);
   const [rollPct, setRollPct] = useState<number>(targetPctNum !== null ? 50.0 : 0);
   const stampedRef = useRef(false);
   const onWeighingDoneRef = useRef(onWeighingDone);
@@ -107,6 +108,7 @@ export function AftermathDossier({
   useEffect(() => {
     stampedRef.current = false;
     setWeighingDone(false);
+    setVideoEnded(false);
     const startPct = 50.0;
     const endPct = targetPctNum ?? 50.0;
     setRollPct(startPct);
@@ -182,14 +184,16 @@ export function AftermathDossier({
             : ''
       }`}
     >
-      {!weighingDone ? (
+      {!videoEnded ? (
         <>
           <video
+            key={submission.id}
             src="/video/sud.mp4"
             autoPlay
-            loop
             muted
             playsInline
+            onEnded={() => setVideoEnded(true)}
+            onError={() => setVideoEnded(true)}
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-75"
           />
