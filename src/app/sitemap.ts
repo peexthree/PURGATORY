@@ -4,7 +4,7 @@ const siteUrl =
   process.env.NEXT_PUBLIC_SITE_URL ??
   (process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : 'https://purga-mocha.vercel.app');
+    : 'https://purga.pro');
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();

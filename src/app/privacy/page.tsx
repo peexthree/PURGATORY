@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL =
-  process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'support@purgatory.game';
+  process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'support@purga.pro';
 
 export default function PrivacyPage() {
   return (
@@ -55,8 +55,10 @@ export default function PrivacyPage() {
             </h2>
             <p>
               Submitted word answers are aggregated anonymously to compute crowd
-              rarity statistics and leaderboard rankings. We do not sell personal data or
-              share it with third-party advertisers.
+              rarity statistics and leaderboard rankings. When you use the optional
+              AI Judge Appeal feature, your submitted answer text is sent to the
+              Google Gemini API solely to evaluate the in-game verdict. We do not
+              sell personal data or share it with third-party advertisers.
             </p>
           </section>
 

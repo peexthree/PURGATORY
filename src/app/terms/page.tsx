@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL =
-  process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'support@purgatory.game';
+  process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'support@purga.pro';
 
 export default function TermsPage() {
   return (
@@ -41,8 +41,10 @@ export default function TermsPage() {
               1. Acceptance of Terms
             </h2>
             <p>
-              By accessing or playing PURGATORY, you agree to these Terms of Use. The
-              service is provided on an &ldquo;as is&rdquo; basis for entertainment purposes.
+              By accessing or playing PURGATORY, you agree to these Terms of Use and
+              confirm that you are at least 13 years old (or meet the minimum digital
+              consent age in your jurisdiction). The service is provided on an
+              &ldquo;as is&rdquo; basis for entertainment purposes.
             </p>
           </section>
 
