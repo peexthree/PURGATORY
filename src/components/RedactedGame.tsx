@@ -179,7 +179,8 @@ export function RedactedGame({
   } | null>(null);
   const [authAvailable, setAuthAvailable] = useState(false);
   const [globalStats, setGlobalStats] = useState<GlobalDailyStats | null>(null);
-  const [inTrial, setInTrial] = useState(false);
+  const [inTrial, setInTrial] = useState(true);
+  const [royaleCodeParam, setRoyaleCodeParam] = useState<string | null>(null);
   const [leaderboardWindowOpen, setLeaderboardWindowOpen] = useState(false);
   const [insightsWindowOpen, setInsightsWindowOpen] = useState(false);
   const [dailyCountdown, setDailyCountdown] = useState('00:00:00');
@@ -200,7 +201,13 @@ export function RedactedGame({
     const langParam = params.get('lang');
     const challengerParam = params.get('challenger');
     const roomParam = params.get('room');
+    const royaleParam = params.get('royale');
     const ghostParam = params.get('ghost');
+
+    if (royaleParam) {
+      setRoyaleCodeParam(royaleParam.trim().toUpperCase().slice(0, 8));
+      setRoomOpen(true);
+    }
 
     if (ghostParam) {
       const cleanGhost = ghostParam.trim().toUpperCase().slice(0, 16);
@@ -1716,7 +1723,7 @@ export function RedactedGame({
                     {String(data.dailySet.caseNumber).padStart(3, '0')}
                   </span>
                   <span className="font-mono-tech rounded-lg border border-[#67e8f9]/50 bg-[#0e2433]/80 px-2 py-0.5 text-[10px] font-bold text-[#67e8f9] uppercase">
-                    ⚡ {locale === 'ru' ? 'Блиц 30с' : 'Blitz 30s'}
+                    ⚡ {locale === 'ru' ? 'Блиц 25с' : 'Blitz 25s'}
                   </span>
                 </div>
                 <span className="font-mono-tech text-[11px] font-bold text-[#c2b8de]">
@@ -2732,6 +2739,7 @@ export function RedactedGame({
           onLeaveRoom={handleLeaveRoom}
           roomError={roomError}
           roomLoading={roomLoading}
+          initialRoyaleCode={royaleCodeParam}
         />
       ) : null}
       </div>

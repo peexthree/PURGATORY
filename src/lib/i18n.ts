@@ -404,6 +404,12 @@ export function formatShareText(params: {
 
   if (locale === 'ru') {
     const rankLabel = UI_COPY.ru.rankNames[rank];
+    const memeStamp =
+      rank === 'PHANTOM'
+        ? '👑 СВЯТОЙ 0.1% // 7-Е НЕБО'
+        : rank === 'BURN_NOTICE' || threatLevel >= 100
+          ? '🔥 УЕХАЛ В КОТЁЛ'
+          : '';
     const hookLine = verdict.rarestPctStr
       ? `💎 ${verdict.rarestPctStr} — почти никто не назвал`
       : '';
@@ -416,31 +422,37 @@ export function formatShareText(params: {
 
     return [
       `${RANK_EMOJI[rank]} ЧИСТИЛИЩЕ // СУД #${caseStr}${blitzCompleted ? ' ⚡ БЛИЦ' : ''}`,
-      `ПРИГОВОР: ${rankLabel} · ТОП ${percentile}%`,
+      memeStamp || `ПРИГОВОР: ${rankLabel} · ТОП ${percentile}%`,
       `БЛАГОДАТЬ: ${totalStealth.toLocaleString('ru-RU')} · ГРЕХ: ${threatLevel}%`,
       pips,
       hookLine,
       `📜 ${verdict.dramaLine}`,
       extraTags && !blitzCompleted ? extraTags : bargainUsed ? '😈 Сделка с Бесом' : '',
-      originUrl ?? '',
+      originUrl ?? 'https://purga.pro',
     ]
       .filter(Boolean)
       .join('\n');
   }
 
   const rankLabel = UI_COPY.en.rankNames[rank];
+  const memeStampEn =
+    rank === 'PHANTOM'
+      ? '👑 SAINT 0.1% // 7TH HEAVEN'
+      : rank === 'BURN_NOTICE' || threatLevel >= 100
+        ? '🔥 SENT TO THE CAULDRON'
+        : '';
   const hookLine = verdict.rarestPctStr
     ? `💎 ${verdict.rarestPctStr} — almost no one named it`
     : '';
   return [
     `${RANK_EMOJI[rank]} PURGATORY // TRIAL #${caseStr}${blitzCompleted ? ' ⚡ BLITZ' : ''}`,
-    `VERDICT: ${rankLabel} · TOP ${percentile}%`,
+    memeStampEn || `VERDICT: ${rankLabel} · TOP ${percentile}%`,
     `GRACE: ${totalStealth.toLocaleString('en-US')} · SIN: ${threatLevel}%`,
     pips,
     hookLine,
     `📜 ${verdict.dramaLine}`,
     bargainUsed ? "😈 Devil's Bargain" : '',
-    originUrl ?? '',
+    originUrl ?? 'https://purga.pro',
   ]
     .filter(Boolean)
     .join('\n');

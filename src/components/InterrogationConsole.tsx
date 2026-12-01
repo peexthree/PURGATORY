@@ -46,6 +46,7 @@ interface InterrogationConsoleProps {
     options?: SubmitAnswerOptions,
   ) => Promise<void>;
   submitting: boolean;
+  timerDisabled?: boolean;
   fuzzySuggestions: FuzzySuggestion[] | null;
   onClearFuzzy: () => void;
   errorMessage: string | null;
@@ -72,40 +73,47 @@ export function InterrogationConsole({
   interceptLoading,
   onSubmitAnswer,
   submitting,
+  timerDisabled = false,
   fuzzySuggestions,
   onClearFuzzy,
   errorMessage,
 }: InterrogationConsoleProps) {
+  const BLITZ_DURATION = 25;
+  const FAST_BONUS_THRESHOLD = 17;
+  const DANGER_THRESHOLD = 7;
+
   const [inputValue, setInputValue] = useState('');
   const [showHint, setShowHint] = useState(false);
-  const [blitzSeconds, setBlitzSeconds] = useState(30);
+  const [blitzSeconds, setBlitzSeconds] = useState(BLITZ_DURATION);
   const blitzTimeoutFiredRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const helpId = useId();
 
   useEffect(() => {
-    setBlitzSeconds(30);
+    setBlitzSeconds(BLITZ_DURATION);
     blitzTimeoutFiredRef.current = false;
+    // Focus input immediately on round start for zero-click play
+    inputRef.current?.focus();
   }, [roundIndex]);
 
   useEffect(() => {
-    if (submitting) return;
+    if (submitting || timerDisabled) return;
     const id = window.setInterval(() => {
       setBlitzSeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [submitting, roundIndex]);
+  }, [submitting, timerDisabled, roundIndex]);
 
   useEffect(() => {
-    if (blitzSeconds === 0 && !submitting && !blitzTimeoutFiredRef.current) {
+    if (!timerDisabled && blitzSeconds === 0 && !submitting && !blitzTimeoutFiredRef.current) {
       blitzTimeoutFiredRef.current = true;
       void onSubmitAnswer('__BLITZ_TIMEOUT__', null, {
         blitzTimedOut: true,
         blitzUsed: true,
       });
     }
-  }, [blitzSeconds, submitting, onSubmitAnswer]);
+  }, [timerDisabled, blitzSeconds, submitting, onSubmitAnswer]);
 
   const categoryLabel = copy.categories[categoryType] ?? categoryType.toUpperCase();
 
@@ -114,8 +122,8 @@ export function InterrogationConsole({
     const trimmed = inputValue.trim();
     if (!trimmed || submitting) return;
     await onSubmitAnswer(trimmed, null, {
-      blitzFastBonus: blitzSeconds >= 20,
-      blitzUsed: true,
+      blitzFastBonus: !timerDisabled && blitzSeconds >= FAST_BONUS_THRESHOLD,
+      blitzUsed: !timerDisabled,
     });
   };
 
@@ -160,30 +168,34 @@ export function InterrogationConsole({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div
-            data-tip={
-              locale === 'ru'
-                ? 'Блиц 30с: ответ <10с даёт +15% Благодати; 0с = Пекло!'
-                : 'Blitz 30s: <10s earns +15% Grace; 0s = Inferno!'
-            }
-            aria-label={
-              locale === 'ru'
-                ? `Таймер блица: ${blitzSeconds} секунд`
-                : `Blitz timer: ${blitzSeconds} seconds`
-            }
-            className={`pg-tip font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
-              blitzSeconds <= 8
-                ? 'animate-pulse bg-[#fb4d58] text-[#fdf8ef]'
-                : blitzSeconds >= 20
-                  ? 'bg-[#67e8f9] text-[#140c24]'
-                  : 'bg-[#fcd34d] text-[#140c24]'
-            }`}
-          >
-            <span>⚡</span>
-            <span className="tabular-nums">
-              {blitzSeconds >= 20 ? `${blitzSeconds}s (+15%)` : `${blitzSeconds}s`}
-            </span>
-          </div>
+          {!timerDisabled ? (
+            <div
+              data-tip={
+                locale === 'ru'
+                  ? 'Таймер 25с: ответ <8с даёт +15% Благодати; 0с = Пекло!'
+                  : '25s timer: <8s earns +15% Grace; 0s = Inferno!'
+              }
+              aria-label={
+                locale === 'ru'
+                  ? `Таймер: ${blitzSeconds} секунд`
+                  : `Timer: ${blitzSeconds} seconds`
+              }
+              className={`pg-tip font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
+                blitzSeconds <= DANGER_THRESHOLD
+                  ? 'animate-pulse bg-[#fb4d58] text-[#fdf8ef]'
+                  : blitzSeconds >= FAST_BONUS_THRESHOLD
+                    ? 'bg-[#67e8f9] text-[#140c24]'
+                    : 'bg-[#fcd34d] text-[#140c24]'
+              }`}
+            >
+              <span>⚡</span>
+              <span className="tabular-nums">
+                {blitzSeconds >= FAST_BONUS_THRESHOLD
+                  ? `${blitzSeconds}s (+15%)`
+                  : `${blitzSeconds}s`}
+              </span>
+            </div>
+          ) : null}
 
           {hint ? (
             <button
@@ -205,14 +217,20 @@ export function InterrogationConsole({
         </div>
       </div>
 
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full border border-[#140c24] bg-[#1b1433]">
-        <div
-          className={`h-full transition-all duration-1000 ease-linear ${
-            blitzSeconds <= 8 ? 'bg-[#fb4d58]' : blitzSeconds >= 20 ? 'bg-[#67e8f9]' : 'bg-[#fcd34d]'
-          }`}
-          style={{ width: `${(blitzSeconds / 30) * 100}%` }}
-        />
-      </div>
+      {!timerDisabled ? (
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full border border-[#140c24] bg-[#1b1433]">
+          <div
+            className={`h-full transition-all duration-1000 ease-linear ${
+              blitzSeconds <= DANGER_THRESHOLD
+                ? 'bg-[#fb4d58]'
+                : blitzSeconds >= FAST_BONUS_THRESHOLD
+                  ? 'bg-[#67e8f9]'
+                  : 'bg-[#fcd34d]'
+            }`}
+            style={{ width: `${(blitzSeconds / BLITZ_DURATION) * 100}%` }}
+          />
+        </div>
+      ) : null}
 
       {/* Prompt */}
       <h2 className="mt-2 text-base leading-snug font-bold tracking-tight text-[#fdf8ef] sm:mt-4 sm:text-2xl">
@@ -437,8 +455,8 @@ export function InterrogationConsole({
                 disabled={submitting}
                 onClick={() =>
                   onSubmitAnswer(inputValue.trim(), item.answerId, {
-                    blitzFastBonus: blitzSeconds >= 20,
-                    blitzUsed: true,
+                    blitzFastBonus: !timerDisabled && blitzSeconds >= FAST_BONUS_THRESHOLD,
+                    blitzUsed: !timerDisabled,
                   })
                 }
                 className="tap-target font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-sm font-bold text-[#140c24] shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff]"
@@ -467,8 +485,8 @@ export function InterrogationConsole({
             <HintSparkIcon size={24} active className="shrink-0" />
             <span>
               {locale === 'ru'
-                ? 'Избегай банальностей: «Яблоко» даст гроши, а «Фейхоа» вознесёт в Рай.'
-                : 'Avoid obvious picks: "Apple" earns crumbs, while "Feijoa" lifts you to Heaven.'}
+                ? 'Назови редкий, но верный ответ — чем меньше людей назвали его, тем выше в Рай.'
+                : 'Name a rare but valid answer — the fewer people picked it, the higher you ascend.'}
             </span>
           </p>
         ) : null}

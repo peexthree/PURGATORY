@@ -315,8 +315,17 @@ export function FinalDossierReport({
               <div className="font-mono-tech text-[11px] tracking-[0.16em] text-[#c2b8de] uppercase">
                 {copy.missionDebrief} · {copy.caseLabel} #{caseStr}
               </div>
-              <h2 className="mt-1 text-xl font-bold text-[#fdf8ef] sm:text-2xl">
-                {copy.rankNames[agentRank]}
+              <h2 className="mt-1 flex flex-wrap items-center gap-2 text-xl font-bold text-[#fdf8ef] sm:text-2xl">
+                <span>{copy.rankNames[agentRank]}</span>
+                {agentRank === 'PHANTOM' ? (
+                  <span className="font-mono-tech rounded-lg border-2 border-[#140c24] bg-[#fcd34d] px-2 py-0.5 text-[11px] font-extrabold tracking-wider text-[#140c24] uppercase shadow-[0_2px_0_#140c24]">
+                    {locale === 'ru' ? '👑 СВЯТОЙ 0.1% // 7-Е НЕБО' : '👑 SAINT 0.1% // 7TH HEAVEN'}
+                  </span>
+                ) : agentRank === 'BURN_NOTICE' || session.threatLevel >= 100 ? (
+                  <span className="font-mono-tech rounded-lg border-2 border-[#140c24] bg-[#fb4d58] px-2 py-0.5 text-[11px] font-extrabold tracking-wider text-[#fdf8ef] uppercase shadow-[0_2px_0_#140c24]">
+                    {locale === 'ru' ? '🔥 УЕХАЛ В КОТЁЛ' : '🔥 SENT TO THE CAULDRON'}
+                  </span>
+                ) : null}
               </h2>
               <p className="mt-1 max-w-lg text-sm text-[#c2b8de]">
                 {copy.rankDescs[agentRank]}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { Locale, RoomState, StreamerRoundPhase } from '@/db/types';
+import { CauldronRoyalePanel } from './CauldronRoyalePanel';
 import { DossierDialog } from './DossierDialog';
 import {
   ActionCheckIcon,
@@ -43,6 +44,7 @@ interface RoomLobbyDialogProps {
   onLeaveRoom: () => void;
   roomError: string | null;
   roomLoading: boolean;
+  initialRoyaleCode?: string | null;
 }
 
 export function RoomLobbyDialog({
@@ -63,9 +65,15 @@ export function RoomLobbyDialog({
   onLeaveRoom,
   roomError,
   roomLoading,
+  initialRoyaleCode = null,
 }: RoomLobbyDialogProps) {
   const [joinCode, setJoinCode] = useState('');
+  const [royaleActive, setRoyaleActive] = useState(Boolean(initialRoyaleCode));
   const [copiedInvite, setCopiedInvite] = useState(false);
+
+  useEffect(() => {
+    if (initialRoyaleCode) setRoyaleActive(true);
+  }, [initialRoyaleCode]);
   const [chatInput, setChatInput] = useState('');
   const [streamerInput, setStreamerInput] = useState('');
   const [voteSentRound, setVoteSentRound] = useState<number | null>(null);
@@ -132,13 +140,34 @@ export function RoomLobbyDialog({
       }
       closeLabel={locale === 'ru' ? 'Закрыть' : 'Close'}
     >
-      {!room ? (
+      {royaleActive && anonId ? (
+        <CauldronRoyalePanel
+          locale={locale}
+          anonId={anonId}
+          initialCode={initialRoyaleCode}
+          onExit={() => setRoyaleActive(false)}
+        />
+      ) : !room ? (
         <div className="space-y-4">
           <p className="text-sm text-[#c2b8de]">
             {locale === 'ru'
               ? `Создайте комнату на Суд #${caseStr}, позовите друзей по ссылке и начните испытание синхронно.`
               : `Create a room for Trial #${caseStr}, invite friends via link, and start the trial together.`}
           </p>
+
+          <button
+            type="button"
+            disabled={roomLoading}
+            onClick={() => setRoyaleActive(true)}
+            className="pg-trigger tap-target font-mono-tech flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#140c24] bg-gradient-to-r from-[#fb923c] to-[#fb4d58] px-4 py-3 text-sm font-extrabold tracking-[0.08em] text-[#140c24] uppercase shadow-[0_4px_0_#140c24] transition-all hover:brightness-105 disabled:opacity-50"
+          >
+            <span>💣</span>
+            <span>
+              {locale === 'ru'
+                ? 'КОТЁЛ ПЕКЛА (BATTLE ROYALE)'
+                : 'HELL CAULDRON (BATTLE ROYALE)'}
+            </span>
+          </button>
 
           <button
             type="button"

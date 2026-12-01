@@ -76,10 +76,15 @@ Avoid repeating these recent themes: ${params.recentThemes.join(', ') || 'None'}
 
 Requirements:
 - Exactly 7 rounds (roundIndex 1 through 7) sharing a cohesive, witty theme.
-- Every prompt, hint, canonical answer, and synonym must be provided in BOTH English (En) and Russian (Ru) naturally localized (not literal machine translation).
-- categoryType must be one of: "COUNTRIES", "ANIMALS", "MOVIES", "FOOD", "PROFESSIONS", "OBJECTS", "MYTHOLOGY", "SCIENCE", "BRANDS", "EVERYDAY".
-- Each round MUST have 12 to 15 canonical answers ranging from obvious crowd traps (prior 0.14–0.30) to medium picks (0.04–0.12) to clever rare gems (0.008–0.035).
-- Include 2–3 common synonyms/spellings in synonymsEn and synonymsRu for each answer.
+- CRITICAL DIFFICULTY & ACCESSIBILITY RULE: Write ONLY ultra-simple, relatable, everyday / pop-culture / situational prompts that ANYONE (Gen Alpha, Gen Z, office workers, streamers) can answer in 1-2 seconds under a 25-second timer!
+  - Rounds 1-2 (instant everyday): e.g. "Something in a fridge", "Something in a bathroom", "Something red", "A pizza topping".
+  - Rounds 3-4 (situational & pop culture): e.g. "An excuse for being late", "Something you can open a bottle with", "A cartoon character", "A phone app".
+  - Rounds 5-7 (fun broad-pool lateral thinking): e.g. "An animal that eats fish", "Something with stripes", "Something people often lose", "Something you only have ONE of in your body".
+- STRICTLY FORBIDDEN: dry academic, school-exam, or narrow encyclopedic questions (NO periodic table metals, NO Greek letters, NO obscure astronomy/moons/asteroids, NO "sovereign currency", NO "Grand Slam tournaments" with only 4 answers). Every question MUST have 40+ possible real-world answers.
+- Every prompt, hint, canonical answer, and synonym must be provided in BOTH English (En) and Russian (Ru) naturally localized (conversational, NO bureaucratic wording like "суверенное государство" or "официальная валюта").
+- categoryType must be one of: "EVERYDAY", "FOOD", "POPCULTURE", "OBJECTS", "ANIMALS", "SPORTS", "BRANDS", "COUNTRIES".
+- Each round MUST have 25 to 35 canonical answers ranging from obvious crowd traps (prior 0.14–0.28) to medium picks (0.03–0.12) to clever rare gems (0.003–0.025).
+- Include 2–4 common conversational synonyms/slang/spellings in synonymsEn and synonymsRu for each answer.
 - Return ONLY valid JSON matching the schema.`;
 
   const schema = {
@@ -295,7 +300,7 @@ export async function generateDailyDispatchWithGemini(params: {
   themeRu: string;
   statsSummary: string;
 }): Promise<DailyDispatchResult> {
-  const prompt = `You are the AI Oracle for "PURGATORY // ЧИСТИЛИЩЕ" (players outthink the crowd by finding rare valid answers under a 30s Blitz timer).
+  const prompt = `You are the AI Oracle for "PURGATORY // ЧИСТИЛИЩЕ" (players outthink the crowd by finding rare valid answers under a 25s timer).
 Generate a Daily Dispatch in BOTH natural English and natural Russian:
 1) "motto": Short memorable phrase or psychological insight for the top banner (max 110 chars each).
 2) "oracleTip": Tactical tip for today's trial theme "${params.themeEn}" / "${params.themeRu}" without spoilers (max 140 chars each).
@@ -453,9 +458,9 @@ Rules for judgment:
 - GRANT (granted=true) if the player's answer is a genuinely valid, real-world, non-gibberish answer to the question (even if rare, clever, niche, or a synonym/variant of an existing answer).
 - If it is a synonym/spelling variant of an existing answer, set matchedCanonicalId to that answer's numeric id. Otherwise set matchedCanonicalId to null and provide clean normalized newCanonicalEn and newCanonicalRu.
 - DENY (granted=false) if it is gibberish, off-topic, too vague/nonsensical, or invalid for the prompt.
-- Write a short, dramatic, witty 1-sentence verdict in BOTH English (judgeCommentEn) and Russian (judgeCommentRu) in Purgatory High Court style (max 140 chars each).
-  Example granted RU: "Дерзко, смертный, но технически верно. +1350 Благодати."
-  Example denied RU: "Жалкая отговорка — двойной Грех."`;
+- Write a punchy, sarcastic, screenshot-worthy 1-2 sentence verdict in BOTH English (judgeCommentEn) and Russian (judgeCommentRu) in Purgatory High Court style (max 160 chars each, no filler).
+  Example granted RU: "Дерзко, смертный, но «зубы» реально открывают пиво. +1350 Благодати."
+  Example denied RU: "В холодильнике? Разве что твои мечты. Двойной Грех!"`;
 
   const schema = {
     type: 'object',
