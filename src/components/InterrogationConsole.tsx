@@ -19,6 +19,7 @@ export interface SubmitAnswerOptions {
   blitzFastBonus?: boolean;
   blitzTimedOut?: boolean;
   blitzUsed?: boolean;
+  responseMs?: number | null;
 }
 
 interface InterrogationConsoleProps {
@@ -86,6 +87,7 @@ export function InterrogationConsole({
   const [showHint, setShowHint] = useState(false);
   const [blitzSeconds, setBlitzSeconds] = useState(BLITZ_DURATION);
   const blitzTimeoutFiredRef = useRef(false);
+  const roundStartRef = useRef<number>(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const helpId = useId();
@@ -93,6 +95,7 @@ export function InterrogationConsole({
   useEffect(() => {
     setBlitzSeconds(BLITZ_DURATION);
     blitzTimeoutFiredRef.current = false;
+    roundStartRef.current = performance.now();
     // Focus input immediately on round start for zero-click play
     inputRef.current?.focus();
   }, [roundIndex]);
@@ -117,6 +120,16 @@ export function InterrogationConsole({
 
   const categoryLabel = copy.categories[categoryType] ?? categoryType.toUpperCase();
 
+  const getResponseMs = () => {
+    if (timerDisabled) return null;
+    const elapsed = Math.round(performance.now() - roundStartRef.current);
+    return Math.max(400, Math.min(BLITZ_DURATION * 1000, elapsed));
+  };
+
+  const liveSpeedPct = timerDisabled
+    ? 0
+    : Math.max(0, Math.round((blitzSeconds / BLITZ_DURATION) * 25));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = inputValue.trim();
@@ -124,6 +137,7 @@ export function InterrogationConsole({
     await onSubmitAnswer(trimmed, null, {
       blitzFastBonus: !timerDisabled && blitzSeconds >= FAST_BONUS_THRESHOLD,
       blitzUsed: !timerDisabled,
+      responseMs: getResponseMs(),
     });
   };
 
@@ -177,8 +191,8 @@ export function InterrogationConsole({
               }
               aria-label={
                 locale === 'ru'
-                  ? `Таймер: ${blitzSeconds} секунд`
-                  : `Timer: ${blitzSeconds} seconds`
+                  ? `Таймер: ${blitzSeconds} сек · бонус за скорость +${liveSpeedPct}% PTS`
+                  : `Timer: ${blitzSeconds}s · speed bonus +${liveSpeedPct}% PTS`
               }
               className={`pg-tip font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 blitzSeconds <= DANGER_THRESHOLD
@@ -190,8 +204,8 @@ export function InterrogationConsole({
             >
               <span>⚡</span>
               <span className="tabular-nums">
-                {blitzSeconds >= FAST_BONUS_THRESHOLD
-                  ? `${blitzSeconds}s (+15%)`
+                {liveSpeedPct > 0
+                  ? `${blitzSeconds}s · +${liveSpeedPct}%`
                   : `${blitzSeconds}s`}
               </span>
             </div>
@@ -220,20 +234,20 @@ export function InterrogationConsole({
       {!timerDisabled ? (
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full border border-[#140c24] bg-[#1b1433]">
           <div
-            className={`h-full transition-all duration-1000 ease-linear ${
+            className={`h-full w-full origin-left transition-transform duration-1000 ease-linear ${
               blitzSeconds <= DANGER_THRESHOLD
                 ? 'bg-[#fb4d58]'
                 : blitzSeconds >= FAST_BONUS_THRESHOLD
                   ? 'bg-[#67e8f9]'
                   : 'bg-[#fcd34d]'
             }`}
-            style={{ width: `${(blitzSeconds / BLITZ_DURATION) * 100}%` }}
+            style={{ transform: `scaleX(${Math.max(0, Math.min(1, blitzSeconds / BLITZ_DURATION))})` }}
           />
         </div>
       ) : null}
 
       {/* Prompt */}
-      <h2 className="mt-2 text-base leading-snug font-bold tracking-tight text-[#fdf8ef] sm:mt-4 sm:text-2xl">
+      <h2 className="font-display mt-2 text-base leading-snug font-bold text-[#fdf8ef] sm:mt-4 sm:text-xl">
         {prompt}
       </h2>
 
@@ -457,6 +471,7 @@ export function InterrogationConsole({
                   onSubmitAnswer(inputValue.trim(), item.answerId, {
                     blitzFastBonus: !timerDisabled && blitzSeconds >= FAST_BONUS_THRESHOLD,
                     blitzUsed: !timerDisabled,
+                    responseMs: getResponseMs(),
                   })
                 }
                 className="tap-target font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-sm font-bold text-[#140c24] shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff]"

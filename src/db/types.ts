@@ -111,6 +111,9 @@ export interface RoundAftermath {
   purityHalo?: boolean;
   redemptionBonus?: boolean;
   blitzBonus?: boolean;
+  speedBonusPts?: number;
+  speedBonusPct?: number;
+  responseMs?: number | null;
 }
 
 export interface GameRepository {

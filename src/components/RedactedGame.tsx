@@ -870,7 +870,7 @@ export function RedactedGame({
   const handleSubmitAnswer = async (
     rawInput: string,
     confirmedAnswerId?: number | null,
-    options?: { blitzFastBonus?: boolean; blitzTimedOut?: boolean; blitzUsed?: boolean },
+    options?: { blitzFastBonus?: boolean; blitzTimedOut?: boolean; blitzUsed?: boolean; responseMs?: number | null },
   ) => {
     if (!profile || !data || submitting) return;
     const currentRound = data.submissions.length + 1;
@@ -892,6 +892,7 @@ export function RedactedGame({
           confirmedAnswerId: confirmedAnswerId ?? null,
           blitzFastBonus: Boolean(options?.blitzFastBonus),
           blitzTimedOut: Boolean(options?.blitzTimedOut),
+          responseMs: options?.responseMs ?? null,
         }),
       });
       const json = await res.json();
@@ -1051,7 +1052,7 @@ export function RedactedGame({
   const handleEndlessSubmit = async (
     rawInput: string,
     confirmedAnswerId?: number | null,
-    options?: { blitzFastBonus?: boolean; blitzTimedOut?: boolean; blitzUsed?: boolean },
+    options?: { blitzFastBonus?: boolean; blitzTimedOut?: boolean; blitzUsed?: boolean; responseMs?: number | null },
   ) => {
     if (!profile || !endlessQuestion || submitting) return;
     setSubmitting(true);
@@ -1071,6 +1072,7 @@ export function RedactedGame({
           confirmedAnswerId: confirmedAnswerId ?? null,
           blitzFastBonus: Boolean(options?.blitzFastBonus),
           blitzTimedOut: Boolean(options?.blitzTimedOut),
+          responseMs: options?.responseMs ?? null,
         }),
       });
       const json = await res.json();

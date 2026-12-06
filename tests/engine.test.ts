@@ -774,3 +774,32 @@ test('Ghost Duel, Streamer vs Chat, High Court Appeal, and Dynamic Titles work e
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('evaluateRoundScore awards continuous speed bonus PTS for faster responseMs', () => {
+  const fast = evaluateRoundScore({
+    effectivePopularity: 0.04,
+    streakBeforeRound: 0,
+    overdriveUsed: false,
+    responseMs: 2_000,
+  });
+  const medium = evaluateRoundScore({
+    effectivePopularity: 0.04,
+    streakBeforeRound: 0,
+    overdriveUsed: false,
+    responseMs: 12_500,
+  });
+  const expired = evaluateRoundScore({
+    effectivePopularity: 0.04,
+    streakBeforeRound: 0,
+    overdriveUsed: false,
+    responseMs: 25_000,
+  });
+
+  assert.ok(fast.speedBonusPts > medium.speedBonusPts);
+  assert.ok(medium.speedBonusPts > expired.speedBonusPts);
+  assert.equal(expired.speedBonusPts, 0);
+  assert.ok(fast.finalStealth > medium.finalStealth);
+  assert.ok(medium.finalStealth > expired.finalStealth);
+  assert.equal(fast.blitzBonus, true);
+  assert.equal(expired.blitzBonus, false);
+});

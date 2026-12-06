@@ -246,7 +246,7 @@ export function AftermathDossier({
           <div className="font-mono-tech text-[10px] tracking-[0.14em] text-[#c2b8de] uppercase">
             {copy.yourAnswer}
           </div>
-          <div className="mt-1 text-lg font-bold text-[#fdf8ef]">
+          <div className="font-display mt-1 text-lg font-bold text-[#fdf8ef]">
             {submission.canonicalLabel ?? submission.rawInput}
           </div>
           <div className="mt-1 text-xs text-[#c2b8de]">
@@ -294,8 +294,18 @@ export function AftermathDossier({
                 <span>{locale === 'ru' ? 'Искупление -12%' : 'Redemption -12%'}</span>
               </span>
             ) : null}
-            {weighingDone && aftermath.blitzBonus ? (
-              <span className="rounded bg-[#67e8f9]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#67e8f9]">
+            {weighingDone && (aftermath.speedBonusPts ?? 0) > 0 ? (
+              <span className="font-mono-tech rounded bg-[#67e8f9]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#67e8f9]">
+                {aftermath.responseMs
+                  ? locale === 'ru'
+                    ? `⚡ Скорость +${aftermath.speedBonusPts} (+${aftermath.speedBonusPct}% · ${(aftermath.responseMs / 1000).toFixed(1)}с)`
+                    : `⚡ Speed +${aftermath.speedBonusPts} (+${aftermath.speedBonusPct}% · ${(aftermath.responseMs / 1000).toFixed(1)}s)`
+                  : locale === 'ru'
+                    ? `⚡ Блиц +${aftermath.speedBonusPct ?? 15}%`
+                    : `⚡ Blitz +${aftermath.speedBonusPct ?? 15}%`}
+              </span>
+            ) : weighingDone && aftermath.blitzBonus ? (
+              <span className="font-mono-tech rounded bg-[#67e8f9]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#67e8f9]">
                 {locale === 'ru' ? '⚡ Блиц +15%' : '⚡ Blitz +15%'}
               </span>
             ) : null}

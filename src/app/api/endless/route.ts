@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
       confirmedAnswerId?: number | null;
       blitzFastBonus?: boolean;
       blitzTimedOut?: boolean;
+      responseMs?: number | null;
     };
 
     const anonId = (body.anonId ?? '').trim();
@@ -77,6 +78,12 @@ export async function POST(request: NextRequest) {
     const locale: Locale = body.locale === 'ru' ? 'ru' : 'en';
     const blitzTimedOut = Boolean(body.blitzTimedOut);
     const blitzFastBonus = !blitzTimedOut && Boolean(body.blitzFastBonus);
+    const responseMs =
+      !blitzTimedOut &&
+      typeof body.responseMs === 'number' &&
+      Number.isFinite(body.responseMs)
+        ? Math.max(400, Math.min(25_000, Math.round(body.responseMs)))
+        : null;
     const rawInput = blitzTimedOut
       ? '[BLITZ_TIMEOUT]'
       : (body.rawInput ?? '').trim().slice(0, 120);
@@ -166,6 +173,7 @@ export async function POST(request: NextRequest) {
       overdriveUsed: false,
       currentThreatLevel,
       blitzFastBonus,
+      responseMs,
     });
 
     const { topTraps, rarestGem } = buildCrowdBreakdown(
@@ -202,6 +210,9 @@ export async function POST(request: NextRequest) {
         purityHalo: evaluation.purityHalo,
         redemptionBonus: evaluation.redemptionBonus,
         blitzBonus: evaluation.blitzBonus,
+        speedBonusPts: evaluation.speedBonusPts,
+        speedBonusPct: evaluation.speedBonusPct,
+        responseMs: evaluation.responseMs,
       },
       newStreak: evaluation.newStreak,
     });

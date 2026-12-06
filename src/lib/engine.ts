@@ -14,6 +14,20 @@ import type {
 export const BAYESIAN_ALPHA = 150;
 export const MAX_ROUND_STEALTH = 1500;
 export const RARE_THRESHOLD = 0.10; // <10% builds Ghost Chain & wins Double Agent
+export const BLITZ_DURATION_MS = 25_000;
+export const MAX_SPEED_BONUS_RATE = 0.25; // Up to +25% bonus PTS for faster answers
+
+export function computeSpeedBonusMultiplier(
+  responseMs: number | null | undefined,
+  maxDurationMs: number = BLITZ_DURATION_MS,
+): number {
+  if (typeof responseMs !== 'number' || !Number.isFinite(responseMs) || maxDurationMs <= 0) {
+    return 0;
+  }
+  const clamped = Math.max(0, Math.min(maxDurationMs, responseMs));
+  const ratio = 1 - clamped / maxDurationMs;
+  return MAX_SPEED_BONUS_RATE * ratio;
+}
 
 export function computeEffectivePopularity(
   realCount: number,
@@ -58,6 +72,9 @@ export interface ScoreEvaluation {
   purityHalo: boolean;
   redemptionBonus: boolean;
   blitzBonus: boolean;
+  speedBonusPts: number;
+  speedBonusPct: number;
+  responseMs: number | null;
 }
 
 export function evaluateRoundScore(params: {
@@ -66,6 +83,7 @@ export function evaluateRoundScore(params: {
   overdriveUsed: boolean;
   currentThreatLevel?: number;
   blitzFastBonus?: boolean;
+  responseMs?: number | null;
 }): ScoreEvaluation {
   const {
     effectivePopularity,
@@ -73,6 +91,7 @@ export function evaluateRoundScore(params: {
     overdriveUsed,
     currentThreatLevel = 0,
     blitzFastBonus = false,
+    responseMs = null,
   } = params;
 
   if (effectivePopularity === null) {
@@ -86,6 +105,9 @@ export function evaluateRoundScore(params: {
       purityHalo: false,
       redemptionBonus: false,
       blitzBonus: false,
+      speedBonusPts: 0,
+      speedBonusPct: 0,
+      responseMs: typeof responseMs === 'number' && Number.isFinite(responseMs) ? Math.round(responseMs) : null,
     };
   }
 
@@ -133,9 +155,26 @@ export function evaluateRoundScore(params: {
     finalStealth += 150;
   }
 
-  if (blitzFastBonus && finalStealth > 0) {
-    finalStealth = Math.round(finalStealth * 1.15);
-    blitzBonus = true;
+  let speedBonusPts = 0;
+  let speedBonusPct = 0;
+  const normalizedResponseMs =
+    typeof responseMs === 'number' && Number.isFinite(responseMs)
+      ? Math.max(0, Math.min(BLITZ_DURATION_MS, Math.round(responseMs)))
+      : null;
+
+  if (finalStealth > 0) {
+    if (normalizedResponseMs !== null) {
+      const rate = computeSpeedBonusMultiplier(normalizedResponseMs);
+      speedBonusPts = Math.round(finalStealth * rate);
+      speedBonusPct = Math.round(rate * 100);
+      finalStealth += speedBonusPts;
+      blitzBonus = speedBonusPct >= 10;
+    } else if (blitzFastBonus) {
+      speedBonusPts = Math.round(finalStealth * 0.15);
+      speedBonusPct = 15;
+      finalStealth += speedBonusPts;
+      blitzBonus = true;
+    }
   }
 
   const newStreak =
@@ -151,6 +190,9 @@ export function evaluateRoundScore(params: {
     purityHalo,
     redemptionBonus,
     blitzBonus,
+    speedBonusPts,
+    speedBonusPct,
+    responseMs: normalizedResponseMs,
   };
 }
 

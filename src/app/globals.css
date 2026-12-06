@@ -75,8 +75,14 @@
   }
 }
 
+.font-display {
+  font-family: var(--font-display), var(--font-sans), system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
+}
+
 .font-mono-tech {
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .dossier-input {

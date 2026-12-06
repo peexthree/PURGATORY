@@ -1,16 +1,26 @@
 import type { Metadata, Viewport } from 'next';
-import { JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import { JetBrains_Mono, Manrope, Unbounded } from 'next/font/google';
 import { connection } from 'next/server';
 import './globals.css';
 import { MotionProvider } from '@/components/MotionProvider';
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+// Priority 1: Display / Trial prompts / Verdict titles (Cyrillic + Latin)
+const unbounded = Unbounded({
+  subsets: ['latin', 'cyrillic'],
+  weight: ['600', '700', '800'],
+  variable: '--font-display',
+  display: 'swap',
+});
+
+// Priority 2: Primary UI & body copy (Cyrillic + Latin)
+const manrope = Manrope({
+  subsets: ['latin', 'cyrillic'],
+  weight: ['400', '500', '600', '700', '800'],
   variable: '--font-sans',
   display: 'swap',
 });
 
+// Priority 3: Telemetry, timers, PTS counters & dossier codes (Cyrillic + Latin)
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin', 'cyrillic'],
   weight: ['400', '500', '700', '800'],
@@ -73,7 +83,7 @@ export default async function RootLayout({
   await connection();
 
   return (
-    <html lang="en" className={`${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en" className={`${unbounded.variable} ${manrope.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-dvh antialiased selection:bg-[#22e59b]/30 selection:text-[#f2efe9]">
         <MotionProvider>{children}</MotionProvider>
       </body>
