@@ -16,6 +16,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Keep node:sqlite externalized on the Node.js server runtime
   serverExternalPackages: [],
+  images: {
+    formats: ['image/avif', 'image/webp'],
+  },
+  experimental: {
+    optimizePackageImports: ['lucide-react', 'motion'],
+  },
   async headers() {
     return [
       {

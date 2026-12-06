@@ -11,10 +11,9 @@ import type {
   GlobalDailyStats,
   InterceptHint,
   Locale,
-  RoomState,
   RoundAftermath,
-  StreamerRoundPhase,
 } from '@/db/types';
+import { useRoomSession } from '@/hooks/useRoomSession';
 import type { DailyApiPayload } from '@/lib/daily-loader';
 import { UI_COPY } from '@/lib/i18n';
 import type { FuzzySuggestion } from '@/lib/matching';
@@ -38,11 +37,11 @@ import {
 } from '@/lib/storage';
 import { ArrowLeft, BarChart3, Clock, Flame, Play, Trophy, Users } from 'lucide-react';
 import { CollapsibleWindow } from './CollapsibleWindow';
+import { DailyResetCountdown } from './DailyResetCountdown';
 import { DossierDialog } from './DossierDialog';
 import { InterrogationConsole } from './InterrogationConsole';
 import { PurgatoryLoader } from './PurgatoryLoader';
 import { PurgatoryRealmBar } from './PurgatoryRealmBar';
-import type { StreamerRoomState } from './RoomLobbyDialog';
 import { TIER_STYLES, TierIcon } from './TierBadge';
 
 const AftermathDossier = dynamic(
@@ -183,14 +182,43 @@ export function RedactedGame({
   const [royaleCodeParam, setRoyaleCodeParam] = useState<string | null>(null);
   const [leaderboardWindowOpen, setLeaderboardWindowOpen] = useState(false);
   const [insightsWindowOpen, setInsightsWindowOpen] = useState(false);
-  const [dailyCountdown, setDailyCountdown] = useState('00:00:00');
   const [statsTab, setStatsTab] = useState<'leaderboard' | 'stats'>('leaderboard');
-  const [roomOpen, setRoomOpen] = useState(false);
-  const [activeRoom, setActiveRoom] = useState<StreamerRoomState | null>(null);
-  const [roomError, setRoomError] = useState<string | null>(null);
-  const [roomLoading, setRoomLoading] = useState(false);
-  const pendingRoomCodeRef = useRef<string | null>(null);
-  const prevRoomStatusRef = useRef<'waiting' | 'started' | null>(null);
+
+  const locale: Locale = profile?.locale ?? initialLocale ?? 'en';
+  const copy = UI_COPY[locale];
+  const muted = profile?.muted ?? false;
+
+  const handleEnterTrial = useCallback(() => {
+    setInTrial(true);
+  }, []);
+
+  const {
+    roomOpen,
+    setRoomOpen,
+    activeRoom,
+    roomError,
+    setRoomError,
+    roomLoading,
+    pendingRoomCodeRef,
+    handleCreateRoom,
+    handleCreateStreamerRoom,
+    handleStreamerPhase,
+    handleStreamerVote,
+    handleStreamerAnswer,
+    handleJoinRoom,
+    handleToggleReady,
+    handleStartRoom,
+    handleLeaveRoom,
+  } = useRoomSession({
+    anonId: profile?.anonId,
+    setId: data?.dailySet?.id,
+    caseNumber: data?.dailySet?.caseNumber,
+    locale,
+    displayName: accountProfile?.displayName || authUser?.displayName || '',
+    avatarUrl: authUser?.avatarUrl ?? null,
+    onCaseSelect: setSelectedCaseNumber,
+    onEnterTrial: handleEnterTrial,
+  });
 
   // Initialize client-only localStorage profile & URL duel/case params
   useEffect(() => {
@@ -393,306 +421,6 @@ export function RedactedGame({
       cancelled = true;
     };
   }, [statsOpen, insightsWindowOpen, data?.dailySet.id, profile?.locale]);
-
-  useEffect(() => {
-    const targetIso = data?.nextResetUtc;
-    const update = () => {
-      if (!targetIso) {
-        setDailyCountdown('--:--:--');
-        return;
-      }
-      const diff = Math.max(0, new Date(targetIso).getTime() - Date.now());
-      const h = Math.floor(diff / 3_600_000);
-      const m = Math.floor((diff % 3_600_000) / 60_000);
-      const s = Math.floor((diff % 60_000) / 1000);
-      setDailyCountdown(
-        `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`,
-      );
-    };
-    update();
-    const id = window.setInterval(update, 1000);
-    return () => window.clearInterval(id);
-  }, [data?.nextResetUtc]);
-
-  const locale: Locale = profile?.locale ?? initialLocale ?? 'en';
-  const copy = UI_COPY[locale];
-  const muted = profile?.muted ?? false;
-
-  const handleCreateRoom = useCallback(async () => {
-    if (!profile?.anonId || !data?.dailySet) return;
-    setRoomLoading(true);
-    setRoomError(null);
-    try {
-      const res = await fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'create',
-          anonId: profile.anonId,
-          setId: data.dailySet.id,
-          caseNumber: data.dailySet.caseNumber,
-          locale,
-          displayName: accountProfile?.displayName || authUser?.displayName || '',
-          avatarUrl: authUser?.avatarUrl ?? null,
-        }),
-      });
-      if (!res.ok) {
-        setRoomError(locale === 'ru' ? 'Не удалось создать комнату' : 'Failed to create room');
-        return;
-      }
-      const room = (await res.json()) as StreamerRoomState;
-      prevRoomStatusRef.current = room.status;
-      setActiveRoom(room);
-    } catch {
-      setRoomError(locale === 'ru' ? 'Ошибка сети' : 'Network error');
-    } finally {
-      setRoomLoading(false);
-    }
-  }, [profile?.anonId, data?.dailySet, locale, accountProfile?.displayName, authUser?.displayName, authUser?.avatarUrl]);
-
-  const handleCreateStreamerRoom = useCallback(async () => {
-    if (!profile?.anonId || !data?.dailySet) return;
-    setRoomLoading(true);
-    setRoomError(null);
-    try {
-      const res = await fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'create_streamer',
-          anonId: profile.anonId,
-          setId: data.dailySet.id,
-          caseNumber: data.dailySet.caseNumber,
-          locale,
-          displayName: accountProfile?.displayName || authUser?.displayName || '',
-          avatarUrl: authUser?.avatarUrl ?? null,
-        }),
-      });
-      if (!res.ok) {
-        setRoomError(locale === 'ru' ? 'Не удалось создать лайв-комнату' : 'Failed to create live room');
-        return;
-      }
-      const room = (await res.json()) as StreamerRoomState;
-      setActiveRoom(room);
-    } catch {
-      setRoomError(locale === 'ru' ? 'Ошибка сети' : 'Network error');
-    } finally {
-      setRoomLoading(false);
-    }
-  }, [profile?.anonId, data?.dailySet, locale, accountProfile?.displayName, authUser?.displayName, authUser?.avatarUrl]);
-
-  const handleStreamerPhase = useCallback(
-    async (roundIndex: number, phase: StreamerRoundPhase) => {
-      if (!profile?.anonId || !activeRoom) return;
-      setRoomLoading(true);
-      try {
-        const res = await fetch('/api/rooms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'streamer_phase',
-            code: activeRoom.code,
-            anonId: profile.anonId,
-            roundIndex,
-            phase,
-          }),
-        });
-        if (res.ok) {
-          const updated = (await res.json()) as StreamerRoomState;
-          setActiveRoom(updated);
-        }
-      } finally {
-        setRoomLoading(false);
-      }
-    },
-    [profile?.anonId, activeRoom],
-  );
-
-  const handleStreamerVote = useCallback(
-    async (rawInput: string) => {
-      if (!profile?.anonId || !activeRoom) return;
-      setRoomLoading(true);
-      try {
-        const res = await fetch('/api/rooms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'streamer_vote',
-            code: activeRoom.code,
-            anonId: profile.anonId,
-            displayName: accountProfile?.displayName || authUser?.displayName || '',
-            rawInput,
-          }),
-        });
-        if (res.ok) {
-          const updated = (await res.json()) as StreamerRoomState;
-          setActiveRoom(updated);
-        }
-      } finally {
-        setRoomLoading(false);
-      }
-    },
-    [profile?.anonId, activeRoom, accountProfile?.displayName, authUser?.displayName],
-  );
-
-  const handleStreamerAnswer = useCallback(
-    async (rawInput: string) => {
-      if (!profile?.anonId || !activeRoom) return;
-      setRoomLoading(true);
-      try {
-        const res = await fetch('/api/rooms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'streamer_answer',
-            code: activeRoom.code,
-            anonId: profile.anonId,
-            rawInput,
-          }),
-        });
-        if (res.ok) {
-          const updated = (await res.json()) as StreamerRoomState;
-          setActiveRoom(updated);
-        }
-      } finally {
-        setRoomLoading(false);
-      }
-    },
-    [profile?.anonId, activeRoom],
-  );
-
-  const handleJoinRoom = useCallback(
-    async (code: string) => {
-      if (!profile?.anonId) return;
-      setRoomLoading(true);
-      setRoomError(null);
-      try {
-        const res = await fetch('/api/rooms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'join',
-            code,
-            anonId: profile.anonId,
-            displayName: accountProfile?.displayName || authUser?.displayName || '',
-            avatarUrl: authUser?.avatarUrl ?? null,
-          }),
-        });
-        if (!res.ok) {
-          setRoomError(locale === 'ru' ? 'Комната не найдена' : 'Room not found');
-          return;
-        }
-        const room = (await res.json()) as RoomState;
-        prevRoomStatusRef.current = room.status;
-        setActiveRoom(room);
-        setSelectedCaseNumber(room.caseNumber);
-        setRoomOpen(room.status === 'waiting');
-      } catch {
-        setRoomError(locale === 'ru' ? 'Ошибка сети' : 'Network error');
-      } finally {
-        setRoomLoading(false);
-      }
-    },
-    [profile?.anonId, locale, accountProfile?.displayName, authUser?.displayName, authUser?.avatarUrl],
-  );
-
-  const handleToggleReady = useCallback(
-    async (isReady: boolean) => {
-      if (!profile?.anonId || !activeRoom) return;
-      setRoomLoading(true);
-      try {
-        const res = await fetch('/api/rooms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'ready',
-            code: activeRoom.code,
-            anonId: profile.anonId,
-            isReady,
-          }),
-        });
-        if (res.ok) {
-          const room = (await res.json()) as RoomState;
-          setActiveRoom(room);
-        }
-      } finally {
-        setRoomLoading(false);
-      }
-    },
-    [profile?.anonId, activeRoom],
-  );
-
-  const handleStartRoom = useCallback(async () => {
-    if (!profile?.anonId || !activeRoom) return;
-    setRoomLoading(true);
-    try {
-      const res = await fetch('/api/rooms', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'start',
-          code: activeRoom.code,
-          anonId: profile.anonId,
-        }),
-      });
-      if (res.ok) {
-        const room = (await res.json()) as RoomState;
-        prevRoomStatusRef.current = room.status;
-        setActiveRoom(room);
-        setRoomOpen(false);
-      }
-    } finally {
-      setRoomLoading(false);
-    }
-  }, [profile?.anonId, activeRoom]);
-
-  const handleLeaveRoom = useCallback(() => {
-    setActiveRoom(null);
-    prevRoomStatusRef.current = null;
-    setRoomError(null);
-  }, []);
-
-  // Auto-join room from ?room=CODE invite link
-  useEffect(() => {
-    const code = pendingRoomCodeRef.current;
-    if (!code || !profile?.anonId) return;
-    pendingRoomCodeRef.current = null;
-    void handleJoinRoom(code);
-  }, [profile?.anonId, handleJoinRoom]);
-
-  // Poll active room every 2.5s for synchronous start and live scores
-  useEffect(() => {
-    if (!activeRoom?.code) return;
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const res = await fetch(`/api/rooms?code=${encodeURIComponent(activeRoom.code)}`);
-        if (!res.ok || cancelled) return;
-        const next = (await res.json()) as StreamerRoomState;
-        if (cancelled) return;
-        if (
-          prevRoomStatusRef.current === 'waiting' &&
-          next.status === 'started' &&
-          next.mode !== 'streamer'
-        ) {
-          setSelectedCaseNumber(next.caseNumber);
-          setRoomOpen(false);
-          setInTrial(true);
-        }
-        prevRoomStatusRef.current = next.status;
-        setActiveRoom(next);
-      } catch {
-        // ignore transient poll failures
-      }
-    };
-    const id = window.setInterval(() => {
-      void poll();
-    }, 2500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [activeRoom?.code]);
 
   const toggleLocale = () => {
     if (!profile) return;
@@ -1745,9 +1473,7 @@ export function RedactedGame({
                     {locale === 'ru' ? 'НОВЫЙ СУД ЧЕРЕЗ:' : 'NEXT TRIAL IN:'}
                   </span>
                 </div>
-                <div className="font-mono-tech text-2xl font-extrabold tracking-[0.14em] text-[#fcd34d] tabular-nums drop-shadow-[0_2px_0_#140c24] sm:text-3xl">
-                  {dailyCountdown}
-                </div>
+                <DailyResetCountdown targetIso={data.nextResetUtc} />
               </div>
 
               {/* 3 Main Big Menu Buttons */}

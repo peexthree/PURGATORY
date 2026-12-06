@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -26,6 +26,7 @@ export function CollapsibleWindow({
   accentBorderClass = '',
 }: CollapsibleWindowProps) {
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const contentId = useId();
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
 
   const handleToggle = () => {
@@ -38,13 +39,14 @@ export function CollapsibleWindow({
 
   return (
     <section
-      className={`cel-card overflow-hidden rounded-2xl transition-all ${accentBorderClass}`}
+      className={`cel-card overflow-hidden rounded-2xl transition-colors ${accentBorderClass}`}
     >
       <button
         type="button"
         onClick={handleToggle}
         aria-expanded={isOpen}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#241b44]/60 sm:px-5 sm:py-3.5"
+        aria-controls={contentId}
+        className="flex min-h-[44px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#241b44]/60 sm:px-5 sm:py-3.5"
       >
         <div className="flex min-w-0 items-center gap-2.5">
           {icon ? <span className="shrink-0">{icon}</span> : null}
@@ -72,11 +74,12 @@ export function CollapsibleWindow({
       <AnimatePresence initial={false}>
         {isOpen ? (
           <motion.div
+            id={contentId}
             key="content"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
             className="overflow-hidden"
           >
             <div className="border-t border-[#433470]/60 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">

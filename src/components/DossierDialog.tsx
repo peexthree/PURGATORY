@@ -19,6 +19,7 @@ export function DossierDialog({
   children,
 }: DossierDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
 
   useEffect(() => {
@@ -26,6 +27,8 @@ export function DossierDialog({
     if (!dialog) return;
 
     if (open && !dialog.open) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
@@ -39,6 +42,10 @@ export function DossierDialog({
     const handleClose = () => {
       dialog.returnValue = '';
       onClose();
+      requestAnimationFrame(() => {
+        previousFocusRef.current?.focus();
+        previousFocusRef.current = null;
+      });
     };
     dialog.addEventListener('close', handleClose);
 
@@ -97,7 +104,7 @@ export function DossierDialog({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label={closeLabel}
-            className="cel-press pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356]"
+            className="cel-press pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#fcd34d] hover:bg-[#2f2356]"
           >
             <ActionCloseIcon size={28} />
           </button>

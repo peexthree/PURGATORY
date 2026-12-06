@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { GhostDuelRecord, PlayerSession, RoundSubmission } from '@/db/types';
@@ -35,6 +35,7 @@ export function PurgatoryRealmBar({
   copy,
 }: PurgatoryRealmBarProps) {
   const [expanded, setExpanded] = useState(Boolean(ghostDuel));
+  const drawerId = useId();
   const subByRound = new Map<number, RoundSubmission>();
   for (const s of submissions) {
     subByRound.set(s.roundIndex, s);
@@ -61,7 +62,8 @@ export function PurgatoryRealmBar({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-[#241b44]/60 sm:px-4 sm:py-2.5"
+        aria-controls={drawerId}
+        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-[#241b44]/60 sm:px-4 sm:py-2.5"
       >
         <div className="font-mono-tech flex flex-wrap items-center gap-2.5 text-xs font-extrabold sm:gap-4 sm:text-sm">
           <span className="inline-flex items-center gap-1.5 text-[#fcd34d] tabular-nums">
@@ -100,11 +102,12 @@ export function PurgatoryRealmBar({
       <AnimatePresence initial={false}>
         {expanded ? (
           <motion.div
+            id={drawerId}
             key="realm-drawer"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
             className="overflow-hidden"
           >
             <div className="border-t border-[#433470]/60 p-2 sm:p-4">

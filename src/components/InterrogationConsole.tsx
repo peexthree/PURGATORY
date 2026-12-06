@@ -196,7 +196,7 @@ export function InterrogationConsole({
               }
               className={`pg-tip font-mono-tech inline-flex items-center gap-1 rounded-lg border-2 border-[#140c24] px-2 py-1 text-[11px] font-bold shadow-[0_2px_0_#140c24] transition-colors sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 blitzSeconds <= DANGER_THRESHOLD
-                  ? 'animate-pulse bg-[#fb4d58] text-[#fdf8ef]'
+                  ? 'motion-safe:animate-pulse bg-[#fb4d58] text-[#fdf8ef]'
                   : blitzSeconds >= FAST_BONUS_THRESHOLD
                     ? 'bg-[#67e8f9] text-[#140c24]'
                     : 'bg-[#fcd34d] text-[#140c24]'
@@ -246,8 +246,23 @@ export function InterrogationConsole({
         </div>
       ) : null}
 
+      {/* Screen-reader critical timer alerts (non-spammy) */}
+      {!timerDisabled ? (
+        <span className="sr-only" aria-live="polite" aria-atomic="true">
+          {blitzSeconds === DANGER_THRESHOLD
+            ? locale === 'ru'
+              ? `Осталось ${DANGER_THRESHOLD} секунд`
+              : `${DANGER_THRESHOLD} seconds remaining`
+            : blitzSeconds === 0
+              ? locale === 'ru'
+                ? 'Время вышло'
+                : 'Time expired'
+              : ''}
+        </span>
+      ) : null}
+
       {/* Prompt */}
-      <h2 className="font-display mt-2 text-base leading-snug font-bold text-[#fdf8ef] sm:mt-4 sm:text-xl">
+      <h2 className="font-display mt-2 break-words text-base leading-snug font-bold text-[#fdf8ef] sm:mt-4 sm:text-xl">
         {prompt}
       </h2>
 
@@ -474,7 +489,7 @@ export function InterrogationConsole({
                     responseMs: getResponseMs(),
                   })
                 }
-                className="tap-target font-mono-tech rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-sm font-bold text-[#140c24] shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff]"
+                className="tap-target font-mono-tech max-w-full break-words rounded-xl border-2 border-[#140c24] bg-[#67e8f9] px-3.5 py-2 text-left text-sm font-bold text-[#140c24] shadow-[0_3px_0_#140c24] transition-colors hover:bg-[#99f2ff]"
               >
                 {copy.confirmBtn}: {item.label}
               </button>
@@ -537,8 +552,8 @@ export function InterrogationConsole({
             type="submit"
             disabled={submitting || !inputValue.trim()}
             aria-label={submitting ? copy.submittingBtn : copy.submitBtn}
-            whileHover={{ y: -1 }}
-            whileTap={{ y: 2 }}
+            whileHover={submitting || !inputValue.trim() ? undefined : { y: -1 }}
+            whileTap={submitting || !inputValue.trim() ? undefined : { y: 2 }}
             transition={{ type: 'spring', stiffness: 500, damping: 28 }}
             className={`pg-trigger tap-target font-mono-tech inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-[#140c24] px-3.5 py-2 text-xs font-extrabold tracking-[0.08em] uppercase shadow-[0_3px_0_#140c24] transition-colors sm:px-5 sm:py-3 sm:text-sm ${
               overdriveArmed
