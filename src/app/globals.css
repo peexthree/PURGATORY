@@ -6,6 +6,10 @@
   --color-panel: #241b44;
   --color-elevated: #2f2356;
   --color-cel-ink: #140c24;
+  --color-border-subtle: #433470;
+  --color-border-strong: #624d99;
+  --color-text-primary: #fdf8ef;
+  --color-text-muted: #c2b8de;
   --color-heaven: #fcd34d;
   --color-angel: #67e8f9;
   --color-pilgrim: #a7f3d0;
@@ -183,8 +187,18 @@ dialog.dossier-dialog::backdrop {
   overscroll-behavior: contain;
 }
 
-/* Reduced-motion safe animations */
+/* Reduced-motion safe animations & View Transitions */
 @media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: var(--ease-out-ui);
+  }
+
   dialog.dossier-dialog[open] {
     animation: dialogEnter 0.22s var(--ease-out-ui) both;
   }

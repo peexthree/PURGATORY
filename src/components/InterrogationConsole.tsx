@@ -342,7 +342,7 @@ export function InterrogationConsole({
               ? 'border-[#140c24] bg-[#fcd34d]/18 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
               : interceptAvailable
                 ? `border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356] ${
-                    roundIndex === 2 ? 'ring-2 ring-[#fcd34d]/80 animate-pulse' : ''
+                    roundIndex === 2 ? 'ring-2 ring-[#fcd34d]/80 motion-safe:animate-pulse' : ''
                   }`
                 : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
           }`}
@@ -393,7 +393,7 @@ export function InterrogationConsole({
               ? 'border-[#140c24] bg-[#fcd34d]/20 text-[#fcd34d] shadow-[0_3px_0_#140c24]'
               : overdriveAvailable
                 ? `border-[#140c24] bg-[#241b44] text-[#fdf8ef] shadow-[0_3px_0_#140c24] hover:border-[#fcd34d] hover:bg-[#2f2356] ${
-                    roundIndex === 3 ? 'ring-2 ring-[#fb4d58]/80 animate-pulse' : ''
+                    roundIndex === 3 ? 'ring-2 ring-[#fb4d58]/80 motion-safe:animate-pulse' : ''
                   }`
                 : 'cursor-not-allowed border-[#433470]/60 bg-[#1b1433]/60 text-[#c2b8de]/45'
           }`}

@@ -154,7 +154,7 @@ export function PurgatoryRealmBar({
                   active
                   className="drop-shadow-[0_0_8px_rgba(167,139,250,0.9)]"
                 />
-                <span className="font-mono-tech -mt-1 rounded bg-[#140c24]/90 px-1 text-[8px] font-bold text-[#c4b5fd]">
+                <span className="font-mono-tech -mt-1 rounded bg-[#140c24]/90 px-1 text-[10px] font-bold text-[#c4b5fd]">
                   {ghostDuel.creatorName.slice(0, 10)}
                 </span>
               </div>

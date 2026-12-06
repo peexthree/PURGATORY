@@ -427,7 +427,7 @@ export function FinalDossierReport({
                             {mySub ? TIER_STYLES[mySub.tier].shortCode : '—'}
                             {mySub?.overdriveUsed ? '*' : ''}
                           </div>
-                          <div className="text-[8px] text-[#9e97ad]">vs</div>
+                          <div className="text-[10px] text-[#9e97ad]">vs</div>
                           <div
                             className={`font-mono-tech text-[10px] font-bold ${oppStyle.text}`}
                           >

@@ -356,7 +356,7 @@ export function CauldronRoyalePanel({
             <span
               className={`font-mono-tech rounded-lg border border-[#140c24] px-2.5 py-0.5 text-sm font-extrabold tabular-nums ${
                 secLeft <= 4
-                  ? 'animate-pulse bg-[#fb4d58] text-[#fdf8ef]'
+                  ? 'motion-safe:animate-pulse bg-[#fb4d58] text-[#fdf8ef]'
                   : 'bg-[#fcd34d] text-[#140c24]'
               }`}
             >

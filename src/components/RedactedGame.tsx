@@ -13,6 +13,7 @@ import type {
   Locale,
   RoundAftermath,
 } from '@/db/types';
+import { useEndlessMode } from '@/hooks/useEndlessMode';
 import { useRoomSession } from '@/hooks/useRoomSession';
 import type { DailyApiPayload } from '@/lib/daily-loader';
 import { UI_COPY } from '@/lib/i18n';
@@ -29,7 +30,6 @@ import {
   loadLocalProfile,
   recordBargainAccepted,
   recordCompletedCase,
-  recordEndlessResult,
   recordRareGem,
   saveLocalProfile,
   unlockAchievements,
@@ -152,25 +152,6 @@ export function RedactedGame({
     quip: MascotQuip | null;
   } | null>(null);
 
-  // Endless Purgatory Survival Mode state
-  const [endlessActive, setEndlessActive] = useState(false);
-  const [endlessQuestion, setEndlessQuestion] = useState<{
-    id: number;
-    prompt: string;
-    hint: string;
-    categoryType: string;
-    answerPoolSize?: number;
-  } | null>(null);
-  const [endlessGrace, setEndlessGrace] = useState(0);
-  const [endlessSin, setEndlessSin] = useState(0);
-  const [endlessStreak, setEndlessStreak] = useState(0);
-  const [endlessRounds, setEndlessRounds] = useState(0);
-  const [endlessMisses, setEndlessMisses] = useState(0);
-  const [endlessSeenIds, setEndlessSeenIds] = useState<number[]>([]);
-  const [endlessAftermath, setEndlessAftermath] = useState<RoundAftermath | null>(null);
-  const [endlessFuzzy, setEndlessFuzzy] = useState<FuzzySuggestion[] | null>(null);
-  const [endlessLoading, setEndlessLoading] = useState(false);
-  const [endlessGameOver, setEndlessGameOver] = useState(false);
   const [authUser, setAuthUser] = useState<{
     userId: string;
     displayName: string;
@@ -191,6 +172,41 @@ export function RedactedGame({
   const handleEnterTrial = useCallback(() => {
     setInTrial(true);
   }, []);
+
+  const handleClearVerdict = useCallback(() => {
+    setAftermathVerdict(null);
+  }, []);
+
+  const {
+    endlessActive,
+    setEndlessActive,
+    endlessQuestion,
+    endlessGrace,
+    endlessSin,
+    endlessStreak,
+    endlessRounds,
+    endlessMisses,
+    endlessSeenIds,
+    endlessAftermath,
+    setEndlessAftermath,
+    endlessFuzzy,
+    setEndlessFuzzy,
+    endlessLoading,
+    endlessGameOver,
+    setEndlessGameOver,
+    fetchNextEndlessQuestion,
+    handleStartEndless,
+    handleEndlessSubmit,
+  } = useEndlessMode({
+    profile,
+    locale,
+    muted,
+    submitting,
+    setSubmitting,
+    setActionError,
+    onProfileUpdate: setProfile,
+    onClearVerdict: handleClearVerdict,
+  });
 
   const {
     roomOpen,
@@ -731,135 +747,6 @@ export function RedactedGame({
     }
   };
 
-  // Endless Purgatory Survival handlers
-  const fetchNextEndlessQuestion = useCallback(
-    async (seenIds: number[]) => {
-      setEndlessLoading(true);
-      setActionError(null);
-      try {
-        const qs = new URLSearchParams({
-          locale,
-          exclude: seenIds.slice(-40).join(','),
-        });
-        const res = await fetch(`/api/endless?${qs.toString()}`, {
-          cache: 'no-store',
-        });
-        if (!res.ok) throw new Error('Failed to load endless question');
-        const json = await res.json();
-        setEndlessQuestion(json.question);
-        setEndlessSeenIds((prev) => [...prev, json.question.id]);
-      } catch {
-        setActionError(
-          locale === 'ru'
-            ? 'Не удалось загрузить вопрос выживания'
-            : 'Failed to load survival question',
-        );
-      } finally {
-        setEndlessLoading(false);
-      }
-    },
-    [locale],
-  );
-
-  const handleStartEndless = () => {
-    soundFx.click(muted);
-    setEndlessActive(true);
-    setEndlessGrace(0);
-    setEndlessSin(0);
-    setEndlessStreak(0);
-    setEndlessRounds(0);
-    setEndlessMisses(0);
-    setEndlessSeenIds([]);
-    setEndlessAftermath(null);
-    setAftermathVerdict(null);
-    setEndlessFuzzy(null);
-    setEndlessGameOver(false);
-    void fetchNextEndlessQuestion([]);
-  };
-
-  const handleEndlessSubmit = async (
-    rawInput: string,
-    confirmedAnswerId?: number | null,
-    options?: { blitzFastBonus?: boolean; blitzTimedOut?: boolean; blitzUsed?: boolean; responseMs?: number | null },
-  ) => {
-    if (!profile || !endlessQuestion || submitting) return;
-    setSubmitting(true);
-    setActionError(null);
-    try {
-      const res = await fetch('/api/endless', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          anonId: profile.anonId,
-          questionId: endlessQuestion.id,
-          roundNumber: endlessRounds + 1,
-          locale,
-          rawInput,
-          streakBefore: endlessStreak,
-          currentThreatLevel: endlessSin,
-          confirmedAnswerId: confirmedAnswerId ?? null,
-          blitzFastBonus: Boolean(options?.blitzFastBonus),
-          blitzTimedOut: Boolean(options?.blitzTimedOut),
-          responseMs: options?.responseMs ?? null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setActionError(json.error ?? 'Endless submission failed');
-        return;
-      }
-      if (json.status === 'confirm') {
-        soundFx.click(muted);
-        setEndlessFuzzy(json.suggestions);
-        return;
-      }
-      const aftermath = json.aftermath as RoundAftermath;
-      setEndlessFuzzy(null);
-      setAftermathVerdict(null);
-      setEndlessAftermath(aftermath);
-
-      const nextGrace = endlessGrace + aftermath.submission.finalStealth;
-      const nextSin = Math.max(
-        0,
-        Math.min(100, endlessSin + aftermath.submission.threatDelta),
-      );
-      const nextMisses =
-        aftermath.submission.tier === 'BURNED'
-          ? endlessMisses + 1
-          : endlessMisses;
-      const nextRounds = endlessRounds + 1;
-
-      setEndlessGrace(nextGrace);
-      setEndlessSin(nextSin);
-      setEndlessStreak(json.newStreak ?? 0);
-      setEndlessMisses(nextMisses);
-      setEndlessRounds(nextRounds);
-
-      if (
-        aftermath.submission.canonicalLabel &&
-        aftermath.submission.effectivePopularity !== null
-      ) {
-        const updated = recordRareGem(profile, {
-          label: aftermath.submission.canonicalLabel,
-          popularity: aftermath.submission.effectivePopularity,
-          caseNumber: 0,
-          locale,
-        });
-        setProfile(updated);
-      }
-
-      if (nextSin >= 100 || nextMisses >= 3) {
-        setEndlessGameOver(true);
-        const updated = recordEndlessResult(profile, nextRounds, nextGrace);
-        setProfile(updated);
-      }
-    } catch {
-      setActionError('Network error in Endless Survival');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const currentRoundIndex = data ? Math.min(7, data.submissions.length + 1) : 1;
   const isCompleted = Boolean(data && data.submissions.length >= 7 && !pendingAftermath);
 
@@ -959,7 +846,7 @@ export function RedactedGame({
         className="pointer-events-none fixed top-1/2 left-5 z-0 hidden -translate-y-1/2 flex-col items-center gap-2.5 select-none xl:flex 2xl:left-12"
       >
         <div
-          className={`animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#1e2756] shadow-[0_8px_0_#140c24,0_0_36px_rgba(252,211,77,0.32)] transition-all 2xl:h-44 2xl:w-44 ${
+          className={`animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#1e2756] shadow-[0_8px_0_#140c24,0_0_36px_rgba(252,211,77,0.32)] transition-transform duration-200 2xl:h-44 2xl:w-44 ${
             angelVerdict
               ? 'scale-105 ring-4 ring-[#fcd34d] shadow-[0_8px_0_#140c24,0_0_48px_rgba(252,211,77,0.65)]'
               : 'ring-2 ring-[#fcd34d]/50'
@@ -998,7 +885,7 @@ export function RedactedGame({
         className="pointer-events-none fixed top-1/2 right-5 z-0 hidden -translate-y-1/2 flex-col items-center gap-2.5 select-none xl:flex 2xl:right-12"
       >
         <div
-          className={`animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#361529] shadow-[0_8px_0_#140c24,0_0_36px_rgba(251,77,88,0.32)] transition-all 2xl:h-44 2xl:w-44 ${
+          className={`animate-soul-float h-36 w-36 overflow-hidden rounded-full border-4 border-[#140c24] bg-[#361529] shadow-[0_8px_0_#140c24,0_0_36px_rgba(251,77,88,0.32)] transition-transform duration-200 2xl:h-44 2xl:w-44 ${
             devilVerdict
               ? 'scale-105 ring-4 ring-[#fb4d58] shadow-[0_8px_0_#140c24,0_0_48px_rgba(251,77,88,0.65)]'
               : 'ring-2 ring-[#fb4d58]/50'
@@ -1085,7 +972,7 @@ export function RedactedGame({
                   : 'Archive of past trials'
               }
               aria-label={copy.archiveTitle}
-              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356]"
             >
               <BookOfFatesIcon size={28} />
             </button>
@@ -1102,7 +989,7 @@ export function RedactedGame({
                   : 'Leaderboard & global telemetry'
               }
               aria-label={copy.statsTitle}
-              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356] sm:h-11 sm:w-11"
+              className="cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#624d99] hover:bg-[#2f2356]"
             >
               <OracleStatsIcon size={28} />
             </button>
@@ -1119,7 +1006,7 @@ export function RedactedGame({
                   : 'Private rooms with friends'
               }
               aria-label={locale === 'ru' ? 'Комнаты' : 'Rooms'}
-              className={`cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] sm:h-11 sm:w-11 ${
+              className={`cel-press pg-tip pg-tip-bottom pg-trigger icon-btn-touch relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[#140c24] bg-[#241b44] shadow-[0_3px_0_#140c24] transition-colors hover:border-[#67e8f9] hover:bg-[#2f2356] ${
                 activeRoom ? 'border-[#67e8f9]' : ''
               }`}
             >
