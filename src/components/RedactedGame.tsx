@@ -1699,12 +1699,17 @@ export function RedactedGame({
           <Link href="/terms" className="underline-offset-4 hover:text-[#fdf8ef] hover:underline">
             {locale === 'ru' ? 'Условия использования' : 'Terms of Use'}
           </Link>
-          <a
-            href={`mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'support@purgatory.game'}`}
-            className="underline-offset-4 hover:text-[#fdf8ef] hover:underline"
+          <button
+            type="button"
+            onClick={() => {
+              const raw = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? '';
+              const email = raw.includes('@') ? raw : ['support', 'purgatory.game'].join('@');
+              window.location.href = `mailto:${email}`;
+            }}
+            className="cursor-pointer underline-offset-4 hover:text-[#fdf8ef] hover:underline"
           >
             {locale === 'ru' ? 'Связаться с нами' : 'Contact'}
-          </a>
+          </button>
           <a
             href="https://appseal.online/verified/purga.pro"
             target="_blank"
