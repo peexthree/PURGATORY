@@ -2090,6 +2090,24 @@ export function RedactedGame({
           >
             {locale === 'ru' ? 'Связаться с нами' : 'Contact'}
           </a>
+          <a
+            href="https://appseal.online/verified/purga.pro"
+            target="_blank"
+            rel="noopener"
+            title="AppSeal Security Verified - live security grade"
+            className="inline-flex items-center transition-opacity hover:opacity-90 shrink-0"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://appseal.online/api/badge?host=purga.pro"
+              alt="AppSeal Verified: purga.pro"
+              width={228}
+              height={44}
+              loading="lazy"
+              decoding="async"
+              className="h-9 w-auto object-contain rounded-lg"
+            />
+          </a>
         </div>
       </footer>
 
