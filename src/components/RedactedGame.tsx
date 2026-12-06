@@ -163,6 +163,7 @@ export function RedactedGame({
   const [royaleCodeParam, setRoyaleCodeParam] = useState<string | null>(null);
   const [leaderboardWindowOpen, setLeaderboardWindowOpen] = useState(false);
   const [insightsWindowOpen, setInsightsWindowOpen] = useState(false);
+  const [contactCopied, setContactCopied] = useState(false);
   const [statsTab, setStatsTab] = useState<'leaderboard' | 'stats'>('leaderboard');
 
   const locale: Locale = profile?.locale ?? initialLocale ?? 'en';
@@ -1703,12 +1704,24 @@ export function RedactedGame({
             type="button"
             onClick={() => {
               const raw = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? '';
-              const email = raw.includes('@') ? raw : ['support', 'purgatory.game'].join('@');
+              const email = raw.includes('@') ? raw : ['support', 'purga.pro'].join('@');
+              if (navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(email).then(() => {
+                  setContactCopied(true);
+                  window.setTimeout(() => setContactCopied(false), 2500);
+                }).catch(() => {});
+              }
               window.location.href = `mailto:${email}`;
             }}
             className="cursor-pointer underline-offset-4 hover:text-[#fdf8ef] hover:underline"
           >
-            {locale === 'ru' ? 'Связаться с нами' : 'Contact'}
+            {contactCopied
+              ? locale === 'ru'
+                ? 'Скопировано!'
+                : 'Copied!'
+              : locale === 'ru'
+                ? 'Связаться с нами'
+                : 'Contact'}
           </button>
           <a
             href="https://appseal.online/verified/purga.pro"
