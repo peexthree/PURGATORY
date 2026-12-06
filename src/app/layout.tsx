@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import { connection } from 'next/server';
 import './globals.css';
 import { MotionProvider } from '@/components/MotionProvider';
 
@@ -64,11 +65,13 @@ export const viewport: Viewport = {
   themeColor: '#1b1433',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  await connection();
+
   return (
     <html lang="en" className={`${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-dvh antialiased selection:bg-[#22e59b]/30 selection:text-[#f2efe9]">
